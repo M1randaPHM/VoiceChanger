@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bragi | Modificador de Voz Local</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/bragi-logo.svg" />
+  <meta name="description" content="Modificador de voz em tempo real no navegador com redução de ruído integrada e roteamento para VB-Cable." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/layout.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" id="brand-logo" aria-label="Bragi início">
+        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="bragi-frost-grad" x1="10" y1="8" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#C8F1FF" />
+              <stop offset="48%" stop-color="#56CCF2" />
+              <stop offset="100%" stop-color="#38A8D8" />
+            </linearGradient>
+          </defs>
+          <g class="bragi-rune-group">
+            <rect class="bragi-stem" x="10" y="8" width="5.5" height="48" rx="1.2" fill="url(#bragi-frost-grad)" />
+            <path class="bragi-chevron" d="M22 14.5V9L47 19.5L22 30V24.5" stroke="url(#bragi-frost-grad)" stroke-width="3.4" stroke-linejoin="miter" stroke-linecap="square" />
+            <path class="bragi-wave" d="M19 19.5H24.5L27 14.2L30.5 24.8L33.5 16.5L36 19.5H43" stroke="#9BE4FF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path class="bragi-chevron" d="M22 39.5V34L47 44.5L22 55V49.5" stroke="url(#bragi-frost-grad)" stroke-width="3.4" stroke-linejoin="miter" stroke-linecap="square" />
+            <path class="bragi-wave" d="M19 44.5H24.5L27 40.2L30.5 48.8L33.5 42L36 44.5H43" stroke="#9BE4FF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+          <rect class="bragi-crimson" x="53" y="27.5" width="3.8" height="9" rx="1.9" fill="#F43F5E" />
+        </svg>
+        <span class="brand-wordmark">Bragi</span>
+      </a>
+
+      <nav class="module-nav" role="tablist" aria-label="Módulos do Bragi">
+        <button type="button" class="module-tab" role="tab" aria-selected="true" data-module="fx">Modificador</button>
+        <button type="button" class="module-tab is-upcoming" role="tab" aria-selected="false" data-module="soundpad">Soundpad</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn-ghost" id="btn-routing-toggle" aria-expanded="false" aria-controls="routing-drawer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14" />
+            <line x1="4" y1="10" x2="4" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12" y2="3" />
+            <line x1="20" y1="21" x2="20" y2="16" />
+            <line x1="20" y1="12" x2="20" y2="3" />
+            <line x1="1" y1="14" x2="7" y2="14" />
+            <line x1="9" y1="8" x2="15" y2="8" />
+            <line x1="17" y1="16" x2="23" y2="16" />
+          </svg>
+          <span class="btn-label-desktop">Dispositivos</span>
+        </button>
+
+        <button type="button" class="btn-ghost" id="btn-mute-mic" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+          </svg>
+          <span class="btn-label-desktop" id="mute-label">Mutar</span>
+        </button>
+
+        <button type="button" class="btn-primary" id="btn-engine-toggle">
+          <span id="engine-btn-label">Iniciar mic</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="routing-drawer" id="routing-drawer" aria-label="Roteamento de entrada e saída">
+    <div class="container">
+      <div class="routing-grid">
+        <div class="routing-cell">
+          <label class="field-label" for="select-input">Entrada (Microfone)</label>
+          <select id="select-input" class="select-control">
+            <option value="default">Microfone padrão do sistema</option>
+          </select>
+        </div>
+
+        <div class="routing-cell">
+          <label class="field-label" for="select-main-output">Saída principal (VB-Cable)</label>
+          <select id="select-main-output" class="select-control">
+            <option value="default">Saída padrão do sistema</option>
+          </select>
+        </div>
+
+        <div class="routing-cell">
+          <label class="field-label" for="select-monitor-output">Monitoramento (Fone)</label>
+          <select id="select-monitor-output" class="select-control">
+            <option value="default">Saída padrão do sistema</option>
+          </select>
+          <div class="monitor-toggles">
+            <label class="inline-switch-label">
+              <button type="button" class="switch" id="sw-monitor-voice" role="switch" aria-checked="false" aria-label="Ouvir própria voz no fone">
+                <span class="switch-thumb"></span>
+              </button>
+              <span>Ouvir voz ao vivo no fone</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="routing-notice" id="routing-notice" role="status"></div>
+    </div>
+  </section>
+
+  <main id="top">
+    <div class="view-panel is-active" id="module-fx">
+      <section class="studio-toolbar" aria-label="Comparação e teste rápido">
+        <div class="container toolbar-inner">
+          <div class="toolbar-left">
+            <div class="segmented" id="seg-ab" role="radiogroup" aria-label="Alternar entre Bragi e Original">
+              <div class="segmented-glide" id="seg-ab-glide" aria-hidden="true"></div>
+              <button type="button" class="segmented-option" role="radio" aria-checked="true" data-ab="bragi">Bragi</button>
+              <button type="button" class="segmented-option" role="radio" aria-checked="false" data-ab="original">Original</button>
+            </div>
+          </div>
+
+          <div class="toolbar-right">
+            <button type="button" class="btn-subtle" id="btn-loopback-test">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="7" />
+              </svg>
+              <span id="loopback-label">Gravar teste 5s</span>
+            </button>
+
+            <div class="toolbar-meter" aria-label="Nível de saída">
+              <div class="meter-track">
+                <div class="meter-fill" id="toolbar-meter-fill"></div>
+              </div>
+              <span class="meter-readout tabular" id="toolbar-meter-db">-60.0 dB</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="stage-band" aria-label="Visualização acústica em tempo real">
+        <div class="stage-shell">
+          <canvas id="voice-stage-canvas"></canvas>
+          <div class="stage-overlay">
+            <div class="stage-readout-group">
+              <span class="stage-preset-name" id="stage-preset-name">Limpo</span>
+              <span class="tabular" id="stage-db-readout">-60.0 dB</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="noise-strip-band" aria-label="Redução de ruído">
+        <div class="container">
+          <div class="noise-strip">
+            <span class="noise-title">Redução de ruído</span>
+
+            <div class="noise-switches">
+              <label class="inline-switch-label">
+                <button type="button" class="switch" id="sw-webrtc-ns" role="switch" aria-checked="true" aria-label="Ativar supressão de ruído">
+                  <span class="switch-thumb"></span>
+                </button>
+                <span>Supressão (WebRTC)</span>
+              </label>
+
+              <label class="inline-switch-label">
+                <button type="button" class="switch" id="sw-gate" role="switch" aria-checked="true" aria-label="Ativar Noise Gate">
+                  <span class="switch-thumb"></span>
+                </button>
+                <span>Noise Gate</span>
+              </label>
+            </div>
+
+            <div class="noise-gate-control">
+              <label class="slider-label" for="rng-gate-thresh">Limiar do Gate</label>
+              <input type="range" id="rng-gate-thresh" min="-65" max="-20" step="1" value="-45" />
+              <span class="slider-val tabular" id="val-gate-thresh">-45 dB</span>
+              <div class="gate-bar" aria-hidden="true">
+                <div class="gate-bar-fill" id="gate-bar-fill"></div>
+              </div>
+              <span class="slider-label" id="gate-status-text">Aberto</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="container">
+        <div class="voice-studio-grid" id="voice-studio-grid">
+          <section class="voice-presets-col" aria-label="Predefinições de voz">
+            <div class="section-head">
+              <h2>Modificador de voz</h2>
+              <div class="section-head-right">
+                <button type="button" class="btn-ghost" id="btn-reset-preset">Restaurar voz</button>
+                <label class="inline-switch-label">
+                  <span id="label-fx-master">Ativo</span>
+                  <button type="button" class="switch" id="sw-fx-master" role="switch" aria-checked="true" aria-label="Ativar modificador de voz">
+                    <span class="switch-thumb"></span>
+                  </button>
+                </label>
+              </div>
+            </div>
+
+            <div class="preset-stage" id="preset-stage" role="radiogroup" aria-label="Vozes disponíveis">
+              <div class="preset-glide" id="preset-glide" aria-hidden="true"></div>
+            </div>
+          </section>
+
+          <section class="voice-tune-col" aria-label="Ajuste fino dos efeitos">
+            <div class="section-head">
+              <h2>Ajuste fino</h2>
+            </div>
+
+            <div class="tune-grid">
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-pitch">Tom (Pitch)</label>
+                  <span class="slider-val tabular" id="val-pitch">0 st</span>
+                </div>
+                <input type="range" id="rng-pitch" min="-12" max="12" step="1" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-tone">Corpo e brilho</label>
+                  <span class="slider-val tabular" id="val-tone">0%</span>
+                </div>
+                <input type="range" id="rng-tone" min="-100" max="100" step="5" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-robot">Modulação (Robô)</label>
+                  <span class="slider-val tabular" id="val-robot">Off</span>
+                </div>
+                <input type="range" id="rng-robot" min="0" max="140" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-drive">Saturação (Drive)</label>
+                  <span class="slider-val tabular" id="val-drive">0%</span>
+                </div>
+                <input type="range" id="rng-drive" min="0" max="100" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-crush">Textura digital (Bitcrush)</label>
+                  <span class="slider-val tabular" id="val-crush">0%</span>
+                </div>
+                <input type="range" id="rng-crush" min="0" max="100" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-space">Espaço (Eco e reverb)</label>
+                  <span class="slider-val tabular" id="val-space">0%</span>
+                </div>
+                <input type="range" id="rng-space" min="0" max="100" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-mix">Mistura (Dry / Wet)</label>
+                  <span class="slider-val tabular" id="val-mix">100%</span>
+                </div>
+                <input type="range" id="rng-mix" min="0" max="100" step="2" value="100" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-out-gain">Volume de saída</label>
+                  <span class="slider-val tabular" id="val-out-gain">100%</span>
+                </div>
+                <input type="range" id="rng-out-gain" min="0" max="150" step="5" value="100" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <section class="view-panel" id="module-upcoming" aria-label="Próxima etapa">
+      <div class="container">
+        <div class="upcoming-stage">
+          <h1>Soundpad</h1>
+          <p>Próxima etapa do Bragi. Mesa de sons com salvamento local via IndexedDB, atalhos de teclado e roteamento duplo para VB-Cable e fone.</p>
+          <button type="button" class="btn-primary" id="btn-back-to-fx">Voltar para Modificador</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Bragi processa áudio em mono centralizado nos dois canais via Web Audio API.</span>
+      <span>Redução de ruído integrada e roteamento duplo para VB-Cable</span>
+    </div>
+  </footer>
+
+  <div class="studio-toast" id="studio-toast" role="status" aria-live="polite"></div>
+
+  <audio id="audio-out-main" autoplay playsinline style="display:none"></audio>
+  <audio id="audio-out-monitor" autoplay playsinline style="display:none"></audio>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
