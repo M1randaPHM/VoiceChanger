@@ -39,6 +39,7 @@
 
       <nav class="module-nav" role="tablist" aria-label="Módulos do Bragi">
         <button type="button" class="module-tab" role="tab" aria-selected="true" data-module="fx">Modificador</button>
+        <button type="button" class="module-tab" role="tab" aria-selected="false" data-module="overload">Sobrecarga</button>
         <button type="button" class="module-tab is-upcoming" role="tab" aria-selected="false" data-module="soundpad">Soundpad</button>
       </nav>
 
@@ -111,34 +112,39 @@
   </section>
 
   <main id="top">
-    <div class="view-panel is-active" id="module-fx">
-      <section class="studio-toolbar" aria-label="Comparação e teste rápido">
-        <div class="container toolbar-inner">
-          <div class="toolbar-left">
-            <div class="segmented" id="seg-ab" role="radiogroup" aria-label="Alternar entre Bragi e Original">
-              <div class="segmented-glide" id="seg-ab-glide" aria-hidden="true"></div>
-              <button type="button" class="segmented-option" role="radio" aria-checked="true" data-ab="bragi">Bragi</button>
-              <button type="button" class="segmented-option" role="radio" aria-checked="false" data-ab="original">Original</button>
-            </div>
+    <section class="studio-toolbar" id="shared-studio-toolbar" aria-label="Comparação e teste rápido">
+      <div class="container toolbar-inner">
+        <div class="toolbar-left">
+          <div class="segmented" id="seg-ab" role="radiogroup" aria-label="Alternar entre Bragi e Original">
+            <div class="segmented-glide" id="seg-ab-glide" aria-hidden="true"></div>
+            <button type="button" class="segmented-option" role="radio" aria-checked="true" data-ab="bragi">Bragi</button>
+            <button type="button" class="segmented-option" role="radio" aria-checked="false" data-ab="original">Original</button>
           </div>
-
-          <div class="toolbar-right">
-            <button type="button" class="btn-subtle" id="btn-loopback-test">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="7" />
-              </svg>
-              <span id="loopback-label">Gravar teste 5s</span>
-            </button>
-
-            <div class="toolbar-meter" aria-label="Nível de saída">
-              <div class="meter-track">
-                <div class="meter-fill" id="toolbar-meter-fill"></div>
-              </div>
-              <span class="meter-readout tabular" id="toolbar-meter-db">-60.0 dB</span>
-            </div>
+          <div class="mobile-module-bar" role="tablist" aria-label="Trocar aba no celular">
+            <button type="button" class="module-tab-mobile" role="tab" aria-selected="true" data-module="fx">Modificador</button>
+            <button type="button" class="module-tab-mobile" role="tab" aria-selected="false" data-module="overload">Sobrecarga</button>
           </div>
         </div>
-      </section>
+
+        <div class="toolbar-right">
+          <button type="button" class="btn-subtle" id="btn-loopback-test">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" />
+            </svg>
+            <span id="loopback-label">Gravar teste 5s</span>
+          </button>
+
+          <div class="toolbar-meter" aria-label="Nível de saída">
+            <div class="meter-track">
+              <div class="meter-fill" id="toolbar-meter-fill"></div>
+            </div>
+            <span class="meter-readout tabular" id="toolbar-meter-db">-60.0 dB</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="view-panel is-active" id="module-fx">
 
       <section class="stage-band" aria-label="Visualização acústica em tempo real">
         <div class="stage-shell">
@@ -306,6 +312,144 @@
                 </div>
                 <input type="range" id="rng-out-gain" min="0" max="150" step="5" value="100" />
               </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="view-panel" id="module-overload">
+      <section class="stage-band" aria-label="Osciloscópio de clipping em tempo real">
+        <div class="stage-shell">
+          <canvas id="overload-stage-canvas"></canvas>
+          <div class="stage-overlay">
+            <div class="stage-readout-group">
+              <span class="stage-preset-name" id="ov-stage-preset">Alto limpo</span>
+              <span class="tabular" id="ov-stage-sat">Saturação 0%</span>
+            </div>
+            <button type="button" class="btn-push-clip" id="btn-push-clip" aria-pressed="false">
+              Segurar para estourar
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="noise-strip-band" aria-label="Controle de cadeia e proteção do fone">
+        <div class="container">
+          <div class="overload-strip">
+            <div class="overload-chain-info">
+              <span class="noise-title">Etapa pós-efeito</span>
+              <span class="slider-label" id="ov-chain-readout">Modificador (Limpo) → Sobrecarga (Em espera)</span>
+            </div>
+
+            <div class="overload-monitor-ctrl">
+              <label class="slider-label" for="rng-ov-monitor">Volume no meu fone</label>
+              <input type="range" id="rng-ov-monitor" min="0" max="100" step="1" value="35" />
+              <span class="slider-val tabular" id="val-ov-monitor">35%</span>
+            </div>
+
+            <label class="inline-switch-label">
+              <span id="label-ov-master">Desligada</span>
+              <button type="button" class="switch switch-danger" id="sw-ov-master" role="switch" aria-checked="false" aria-label="Ativar sobrecarga do microfone">
+                <span class="switch-thumb"></span>
+              </button>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <div class="container">
+        <div class="voice-studio-grid" id="overload-studio-grid">
+          <section class="voice-presets-col" aria-label="Estilos de sobrecarga">
+            <div class="section-head">
+              <h2>Estilos de estouro</h2>
+              <button type="button" class="btn-ghost" id="btn-ov-reset">Restaurar estilo</button>
+            </div>
+
+            <div class="preset-stage ov-preset-stage" id="ov-preset-stage" role="radiogroup" aria-label="Estilos de sobrecarga">
+              <div class="preset-glide ov-preset-glide" id="ov-preset-glide" aria-hidden="true"></div>
+            </div>
+
+            <div class="clip-mode-block">
+              <span class="slider-label">Tipo de corte (Clipping)</span>
+              <div class="segmented segmented-danger" id="seg-clip-mode" role="radiogroup" aria-label="Tipo de distorção">
+                <div class="segmented-glide" id="seg-clip-glide" aria-hidden="true"></div>
+                <button type="button" class="segmented-option" role="radio" aria-checked="true" data-clip-mode="soft">Suave (Entendível)</button>
+                <button type="button" class="segmented-option" role="radio" aria-checked="false" data-clip-mode="hard">Quadrado (Hard)</button>
+                <button type="button" class="segmented-option" role="radio" aria-checked="false" data-clip-mode="fold">Fritado (Fold)</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="voice-tune-col" aria-label="Controles de sobrecarga">
+            <div class="section-head">
+              <h2>Ajuste de pressão</h2>
+            </div>
+
+            <div class="tune-grid">
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-drive">Ganho de estouro (Drive)</label>
+                  <span class="slider-val tabular" id="val-ov-drive">+22 dB</span>
+                </div>
+                <input type="range" class="range-danger" id="rng-ov-drive" min="0" max="48" step="1" value="22" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-wall">Pressão / Parede (Wall)</label>
+                  <span class="slider-val tabular" id="val-ov-wall">92%</span>
+                </div>
+                <input type="range" class="range-danger" id="rng-ov-wall" min="0" max="100" step="1" value="92" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-bass">Graves (Bass Boost)</label>
+                  <span class="slider-val tabular" id="val-ov-bass">-4 dB</span>
+                </div>
+                <input type="range" id="rng-ov-bass" min="-12" max="24" step="1" value="-4" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-midhigh">Médio-agudo (Rasgado)</label>
+                  <span class="slider-val tabular" id="val-ov-midhigh">+11 dB</span>
+                </div>
+                <input type="range" id="rng-ov-midhigh" min="-12" max="24" step="1" value="11" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-treble">Agudos (Estridente)</label>
+                  <span class="slider-val tabular" id="val-ov-treble">+5 dB</span>
+                </div>
+                <input type="range" id="rng-ov-treble" min="-12" max="18" step="1" value="5" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-hp">Corte de graves pré-clip</label>
+                  <span class="slider-val tabular" id="val-ov-hp">145 Hz</span>
+                </div>
+                <input type="range" id="rng-ov-hp" min="20" max="260" step="5" value="145" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-ov-ceiling">Teto de saída (VB-Cable)</label>
+                  <span class="slider-val tabular" id="val-ov-ceiling">-0.1 dB</span>
+                </div>
+                <input type="range" class="range-danger" id="rng-ov-ceiling" min="-12" max="0" step="0.1" value="-0.1" />
+              </div>
+            </div>
+
+            <div class="sat-meter-row">
+              <span class="slider-label">Nível de clipping</span>
+              <div class="sat-track">
+                <div class="sat-fill" id="ov-sat-fill"></div>
+              </div>
+              <span class="slider-val tabular" id="ov-sat-readout">0%</span>
             </div>
           </section>
         </div>

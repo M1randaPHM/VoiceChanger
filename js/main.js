@@ -1,31 +1,43 @@
 import { createDefaultVoiceConfig } from "./state/voiceState.js";
+import { createDefaultOverloadConfig } from "./state/overloadState.js";
 import { BragiVoiceEngine } from "./audio/voiceEngine.js";
 import { BragiLoopbackRecorder } from "./audio/loopbackRecorder.js";
 import { BragiVoiceStageCanvas } from "./ui/voiceStageCanvas.js";
 import { BragiVoiceView } from "./ui/voiceView.js";
+import { BragiOverloadCanvas } from "./ui/overloadCanvas.js";
+import { BragiOverloadView } from "./ui/overloadView.js";
 
-const STORAGE_KEY = "bragi-voice-config-v1";
+const VOICE_STORAGE_KEY = "bragi-voice-config-v1";
+const OVERLOAD_STORAGE_KEY = "bragi-overload-config-v1";
 
-function loadSavedConfig() {
+function loadSavedVoiceConfig() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(VOICE_STORAGE_KEY);
     if (!raw) return createDefaultVoiceConfig();
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.fx && parsed.noise) {
-      return parsed;
-    }
-  } catch {
-    // Ignore storage errors
-  }
+    if (parsed && parsed.fx && parsed.noise) return parsed;
+  } catch {}
   return createDefaultVoiceConfig();
 }
 
-function saveConfig(cfg) {
+function loadSavedOverloadConfig() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-  } catch {
-    // Ignore quota errors
-  }
+    const raw = localStorage.getItem(OVERLOAD_STORAGE_KEY);
+    if (!raw) return createDefaultOverloadConfig();
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.params) {
+      // Always boot with overload disarmed for safety on page refresh
+      parsed.enabled = false;
+      return parsed;
+    }
+  } catch {}
+  return createDefaultOverloadConfig();
+}
+
+function saveJson(key, obj) {
+  try {
+    localStorage.setItem(key, JSON.stringify(obj));
+  } catch {}
 }
 
 function positionSegmentedGlide(container, glideEl, immediate = false) {
@@ -34,6 +46,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
   if (!active) return;
   const cRect = container.getBoundingClientRect();
   const aRect = active.getBoundingClientRect();
+  if (cRect.width === 0) return;
   if (immediate) glideEl.style.transition = "none";
   glideEl.style.width = `${aRect.width}px`;
   glideEl.style.transform = `translate3d(${aRect.left - cRect.left - 3}px, 0, 0)`;
@@ -44,19 +57,24 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
 }
 
 (() => {
-  let activeConfig = loadSavedConfig();
+  let activeConfig = loadSavedVoiceConfig();
+  let overloadConfig = loadSavedOverloadConfig();
   let activeModule = "fx";
   let toastTimer = null;
 
   const engine = new BragiVoiceEngine();
+  engine.currentConfig = activeConfig;
+  engine.currentOverload = overloadConfig;
   const loopback = new BragiLoopbackRecorder(engine);
 
   const els = {
     header: document.getElementById("site-header"),
     brandLogo: document.getElementById("brand-logo"),
     brandMark: document.querySelector("#brand-logo .brand-mark"),
-    moduleTabs: Array.from(document.querySelectorAll(".module-tab")),
+    moduleTabs: Array.from(document.querySelectorAll(".module-tab, .module-tab-mobile")),
+    sharedToolbar: document.getElementById("shared-studio-toolbar"),
     panelFx: document.getElementById("module-fx"),
+    panelOverload: document.getElementById("module-overload"),
     panelUpcoming: document.getElementById("module-upcoming"),
     btnBackToFx: document.getElementById("btn-back-to-fx"),
 
@@ -84,6 +102,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     toolbarMeterDb: document.getElementById("toolbar-meter-db"),
 
     stageCanvasEl: document.getElementById("voice-stage-canvas"),
+    overloadCanvasEl: document.getElementById("overload-stage-canvas"),
     toastEl: document.getElementById("studio-toast")
   };
 
@@ -105,9 +124,15 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     els.routingNotice.classList.add("is-visible");
   }
 
-  function applyAndPersist() {
+  function applyVoiceAndPersist() {
     engine.applyConfig(activeConfig);
-    saveConfig(activeConfig);
+    saveJson(VOICE_STORAGE_KEY, activeConfig);
+    overloadView.syncFromConfig(true);
+  }
+
+  function applyOverloadAndPersist() {
+    engine.applyOverloadConfig(overloadConfig);
+    saveJson(OVERLOAD_STORAGE_KEY, overloadConfig);
   }
 
   const stageCanvas = new BragiVoiceStageCanvas({
@@ -116,55 +141,53 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     getConfig: () => activeConfig
   });
 
+  const overloadCanvas = new BragiOverloadCanvas({
+    canvas: els.overloadCanvasEl,
+    engine,
+    getOverloadConfig: () => overloadConfig
+  });
+
   const voiceView = new BragiVoiceView({
     engine,
     stageCanvas,
     getConfig: () => activeConfig,
-    onConfigMutated: applyAndPersist,
+    onConfigMutated: applyVoiceAndPersist,
     onRestartMicForNs: () => {
       if (engine.running) startEngine();
     }
   });
 
+  const overloadView = new BragiOverloadView({
+    engine,
+    canvasView: overloadCanvas,
+    getOverloadConfig: () => overloadConfig,
+    getVoiceConfig: () => activeConfig,
+    onMutated: applyOverloadAndPersist
+  });
+
   function switchModule(modId) {
     activeModule = modId;
-    if (els.brandLogo) {
-    els.brandLogo.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      els.brandLogo.classList.remove("is-pulsing");
-      void els.brandLogo.offsetWidth;
-      els.brandLogo.classList.add("is-pulsing");
-      stageCanvas.triggerImpulse(0.85);
-      if (activeModule !== "fx") switchModule("fx");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-
-    const runeGroup = els.brandLogo.querySelector(".bragi-rune-group");
-    if (runeGroup) {
-      runeGroup.addEventListener("animationend", (ev) => {
-        if (ev.animationName === "bragiClickBloom") {
-          els.brandLogo.classList.remove("is-pulsing");
-        }
-      });
-    }
-  }
-
-  els.moduleTabs.forEach((tab) => {
+    els.moduleTabs.forEach((tab) => {
       tab.setAttribute("aria-selected", tab.dataset.module === modId ? "true" : "false");
     });
 
-    if (modId === "fx") {
-      els.panelFx.classList.add("is-active");
-      els.panelUpcoming.classList.remove("is-active");
-      requestAnimationFrame(() => {
-        positionSegmentedGlide(els.segAb, els.segAbGlide, true);
+    const showToolbar = modId === "fx" || modId === "overload";
+    els.sharedToolbar.style.display = showToolbar ? "" : "none";
+
+    els.panelFx.classList.toggle("is-active", modId === "fx");
+    els.panelOverload.classList.toggle("is-active", modId === "overload");
+    els.panelUpcoming.classList.toggle("is-active", modId === "soundpad");
+
+    requestAnimationFrame(() => {
+      positionSegmentedGlide(els.segAb, els.segAbGlide, true);
+      if (modId === "fx") {
         stageCanvas.resize();
         voiceView.syncFromConfig(true);
-      });
-    } else {
-      els.panelFx.classList.remove("is-active");
-      els.panelUpcoming.classList.add("is-active");
-    }
+      } else if (modId === "overload") {
+        overloadCanvas.resize();
+        overloadView.syncFromConfig(true);
+      }
+    });
   }
 
   function setBypassState(isBypassed) {
@@ -175,11 +198,13 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     });
     positionSegmentedGlide(els.segAb, els.segAbGlide);
     engine.applyConfig(activeConfig);
+    overloadView.syncFromConfig(true);
   }
 
   async function startEngine() {
     try {
       await engine.startMic(activeConfig);
+      engine.applyOverloadConfig(overloadConfig);
       syncRunningUi(true);
       await refreshDeviceLists();
       const sinkStatus = await engine.applyOutputSinks();
@@ -241,7 +266,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
         onStateChange: (st) => {
           updateLoopbackBtn(st, 5000);
           if (st === "playing") {
-            showToast("Reproduzindo seu teste no fone. Troque de voz ou alterne Bragi / Original.");
+            showToast("Reproduzindo seu teste no fone. Combine Modificador e Sobrecarga à vontade.");
           }
         }
       });
@@ -265,9 +290,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
       }
       populateSelect(els.selectMainOutput, outputs, engine.mainOutputId, "Saída padrão do sistema");
       populateSelect(els.selectMonitorOutput, outputs, engine.monitorOutputId, "Saída padrão do sistema");
-    } catch {
-      // Ignore enumeration errors before permission
-    }
+    } catch {}
   }
 
   function populateSelect(selectEl, list, selectedId, fallbackLabel) {
@@ -293,6 +316,9 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     if (activeModule === "fx") {
       stageCanvas.render();
       voiceView.updateLiveMeters();
+    } else if (activeModule === "overload") {
+      overloadCanvas.render();
+      overloadView.updateLiveMeters();
     }
 
     const outDb = Math.max(-60, engine.telemetry.outputRmsDb);
@@ -307,7 +333,6 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     requestAnimationFrame(tickVisuals);
   }
 
-  // Event Wiring
   window.addEventListener("scroll", () => {
     els.header.classList.toggle("is-scrolled", window.scrollY > 8);
   }, { passive: true });
@@ -323,7 +348,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
       void els.brandLogo.offsetWidth;
       els.brandLogo.classList.add("is-pulsing");
       stageCanvas.triggerImpulse(0.85);
-      if (activeModule !== "fx") switchModule("fx");
+      overloadCanvas.triggerImpulse(0.85);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -400,6 +425,7 @@ function positionSegmentedGlide(container, glideEl, immediate = false) {
     positionSegmentedGlide(els.segAb, els.segAbGlide, true);
     stageCanvas.resize();
     voiceView.syncFromConfig(true);
+    overloadView.syncFromConfig(true);
   });
   requestAnimationFrame(tickVisuals);
 })();
