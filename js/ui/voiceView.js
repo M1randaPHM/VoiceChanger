@@ -1,4 +1,4 @@
-import { VOICE_PRESETS, applyPresetToConfig } from "../state/voiceState.js";
+import { VOICE_PRESETS, PRESET_CATEGORIES, applyPresetToConfig } from "../state/voiceState.js";
 
 function syncRangeFill(input) {
   const min = parseFloat(input.min || "0");
@@ -12,6 +12,22 @@ function setSwitch(btn, checked) {
   if (btn) btn.setAttribute("aria-checked", checked ? "true" : "false");
 }
 
+function positionCatGlide(container, glideEl, immediate = false) {
+  if (!container || !glideEl) return;
+  const active = container.querySelector('.segmented-option[aria-checked="true"]');
+  if (!active) return;
+  const cRect = container.getBoundingClientRect();
+  const aRect = active.getBoundingClientRect();
+  if (cRect.width === 0) return;
+  if (immediate) glideEl.style.transition = "none";
+  glideEl.style.width = `${aRect.width}px`;
+  glideEl.style.transform = `translate3d(${aRect.left - cRect.left - 3}px, 0, 0)`;
+  if (immediate) {
+    void glideEl.offsetWidth;
+    glideEl.style.transition = "";
+  }
+}
+
 export class BragiVoiceView {
   constructor({ engine, stageCanvas, getConfig, onConfigMutated, onRestartMicForNs }) {
     this.engine = engine;
@@ -20,11 +36,12 @@ export class BragiVoiceView {
     this.onConfigMutated = onConfigMutated;
     this.onRestartMicForNs = onRestartMicForNs;
 
+    this.activeCategory = "all";
+
     this.els = {
       stagePresetName: document.getElementById("stage-preset-name"),
       stageDbReadout: document.getElementById("stage-db-readout"),
 
-      // Noise Reduction strip
       swWebrtcNs: document.getElementById("sw-webrtc-ns"),
       swGate: document.getElementById("sw-gate"),
       rngGateThresh: document.getElementById("rng-gate-thresh"),
@@ -32,21 +49,28 @@ export class BragiVoiceView {
       gateStatusText: document.getElementById("gate-status-text"),
       gateBarFill: document.getElementById("gate-bar-fill"),
 
-      // Preset Deck
       fxSection: document.getElementById("voice-studio-grid"),
       swFxMaster: document.getElementById("sw-fx-master"),
       labelFxMaster: document.getElementById("label-fx-master"),
       btnResetPreset: document.getElementById("btn-reset-preset"),
+
+      catBar: document.getElementById("preset-cat-bar"),
+      catGlide: document.getElementById("preset-cat-glide"),
       presetStage: document.getElementById("preset-stage"),
       presetGlide: document.getElementById("preset-glide"),
 
-      // Fine-tune FX controls
       rngPitch: document.getElementById("rng-pitch"),
       valPitch: document.getElementById("val-pitch"),
+      rngFormant: document.getElementById("rng-formant"),
+      valFormant: document.getElementById("val-formant"),
       rngTone: document.getElementById("rng-tone"),
       valTone: document.getElementById("val-tone"),
       rngRobot: document.getElementById("rng-robot"),
       valRobot: document.getElementById("val-robot"),
+      rngModDepth: document.getElementById("rng-mod-depth"),
+      valModDepth: document.getElementById("val-mod-depth"),
+      rngGlitch: document.getElementById("rng-glitch"),
+      valGlitch: document.getElementById("val-glitch"),
       rngDrive: document.getElementById("rng-drive"),
       valDrive: document.getElementById("val-drive"),
       rngCrush: document.getElementById("rng-crush"),
@@ -60,9 +84,36 @@ export class BragiVoiceView {
     };
 
     this.presetItems = [];
+    this.renderCategoryBar();
     this.renderPresetDeck();
     this.bindEvents();
-    this.syncFromConfig();
+    this.syncFromConfig(true);
+  }
+
+  renderCategoryBar() {
+    const glide = this.els.catGlide;
+    this.els.catBar.innerHTML = "";
+    this.els.catBar.appendChild(glide);
+
+    PRESET_CATEGORIES.forEach((cat) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "segmented-option";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", cat.id === this.activeCategory ? "true" : "false");
+      btn.dataset.category = cat.id;
+      btn.textContent = cat.label;
+      btn.addEventListener("click", () => {
+        this.activeCategory = cat.id;
+        this.els.catBar.querySelectorAll(".segmented-option").forEach((b) => {
+          b.setAttribute("aria-checked", b.dataset.category === cat.id ? "true" : "false");
+        });
+        positionCatGlide(this.els.catBar, this.els.catGlide);
+        this.renderPresetDeck();
+        this.syncFromConfig(true);
+      });
+      this.els.catBar.appendChild(btn);
+    });
   }
 
   renderPresetDeck() {
@@ -71,7 +122,11 @@ export class BragiVoiceView {
     this.els.presetStage.appendChild(glide);
     this.presetItems = [];
 
-    Object.values(VOICE_PRESETS).forEach((preset) => {
+    const list = Object.values(VOICE_PRESETS).filter(
+      (p) => this.activeCategory === "all" || p.category === this.activeCategory
+    );
+
+    list.forEach((preset, idx) => {
       const item = document.createElement("div");
       item.className = "preset-item";
       item.setAttribute("role", "radio");
@@ -82,13 +137,34 @@ export class BragiVoiceView {
         <span class="preset-name">${preset.name}</span>
         <span class="preset-sub">${preset.subtitle}</span>
       `;
+      item.addEventListener("click", () => this.selectPreset(preset.id));
+      item.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+          ev.preventDefault();
+          const next = this.presetItems[(idx + 1) % this.presetItems.length];
+          next.focus();
+          this.selectPreset(next.dataset.preset);
+        } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          const prev = this.presetItems[(idx - 1 + this.presetItems.length) % this.presetItems.length];
+          prev.focus();
+          this.selectPreset(prev.dataset.preset);
+        } else if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          this.selectPreset(preset.id);
+        }
+      });
       this.els.presetStage.appendChild(item);
       this.presetItems.push(item);
     });
   }
 
   movePresetGlide(targetEl, immediate = false) {
-    if (!targetEl || !this.els.presetGlide) return;
+    if (!this.els.presetGlide) return;
+    if (!targetEl) {
+      this.els.presetGlide.style.opacity = "0";
+      return;
+    }
     const stageRect = this.els.presetStage.getBoundingClientRect();
     const itemRect = targetEl.getBoundingClientRect();
     if (stageRect.width === 0) return;
@@ -97,6 +173,7 @@ export class BragiVoiceView {
     const y = itemRect.top - stageRect.top;
 
     if (immediate) this.els.presetGlide.style.transition = "none";
+    this.els.presetGlide.style.opacity = "1";
     this.els.presetGlide.style.width = `${itemRect.width}px`;
     this.els.presetGlide.style.height = `${itemRect.height}px`;
     this.els.presetGlide.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -110,7 +187,7 @@ export class BragiVoiceView {
     const cfg = this.getConfig();
     applyPresetToConfig(cfg, presetId);
     this.syncFromConfig(immediateGlide);
-    this.stageCanvas.triggerImpulse(0.65);
+    this.stageCanvas.triggerImpulse(0.7);
     if (this.onConfigMutated) this.onConfigMutated();
   }
 
@@ -135,25 +212,36 @@ export class BragiVoiceView {
 
     // Active preset highlight
     let activeItem = null;
-    this.presetItems.forEach((item) => {
+    this.presetItems.forEach((item, idx) => {
       const match = item.dataset.preset === c.presetId;
       item.setAttribute("aria-checked", match ? "true" : "false");
-      item.setAttribute("tabindex", match ? "0" : "-1");
+      item.setAttribute("tabindex", match || (idx === 0 && !activeItem) ? "0" : "-1");
       if (match) activeItem = item;
     });
-    if (activeItem) {
-      this.movePresetGlide(activeItem, immediateGlide);
-    }
+    this.movePresetGlide(activeItem, immediateGlide);
+    positionCatGlide(this.els.catBar, this.els.catGlide, immediateGlide);
 
     // Sliders
     e.rngPitch.value = c.fx.pitchSt;
     e.valPitch.textContent = `${c.fx.pitchSt > 0 ? "+" : ""}${c.fx.pitchSt} st`;
+
+    const fm = c.fx.formant || 0;
+    e.rngFormant.value = fm;
+    e.valFormant.textContent = `${fm > 0 ? "+" : ""}${fm}%`;
 
     e.rngTone.value = c.fx.tone;
     e.valTone.textContent = `${c.fx.tone > 0 ? "+" : ""}${c.fx.tone}%`;
 
     e.rngRobot.value = c.fx.robotHz;
     e.valRobot.textContent = c.fx.robotHz > 0 ? `${c.fx.robotHz} Hz` : "Off";
+
+    const modD = c.fx.modDepth || 0;
+    e.rngModDepth.value = modD;
+    e.valModDepth.textContent = `${modD}%`;
+
+    const gl = c.fx.glitch || 0;
+    e.rngGlitch.value = gl;
+    e.valGlitch.textContent = `${gl}%`;
 
     e.rngDrive.value = c.fx.drive;
     e.valDrive.textContent = `${c.fx.drive}%`;
@@ -207,7 +295,6 @@ export class BragiVoiceView {
       });
     };
 
-    // Noise Reduction controls
     e.swWebrtcNs.addEventListener("click", () => {
       const c = this.getConfig();
       c.noise.webrtcNs = !c.noise.webrtcNs;
@@ -225,7 +312,6 @@ export class BragiVoiceView {
 
     bindRange(e.rngGateThresh, (v) => { this.getConfig().noise.gateThresholdDb = v; });
 
-    // Master FX & Reset
     e.swFxMaster.addEventListener("click", () => {
       const c = this.getConfig();
       c.fxEnabled = !c.fxEnabled;
@@ -237,31 +323,16 @@ export class BragiVoiceView {
       this.selectPreset(this.getConfig().presetId);
     });
 
-    // Preset items click & arrow keyboard navigation
-    this.presetItems.forEach((item, idx) => {
-      item.addEventListener("click", () => this.selectPreset(item.dataset.preset));
-      item.addEventListener("keydown", (ev) => {
-        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
-          ev.preventDefault();
-          const next = this.presetItems[(idx + 1) % this.presetItems.length];
-          next.focus();
-          this.selectPreset(next.dataset.preset);
-        } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
-          ev.preventDefault();
-          const prev = this.presetItems[(idx - 1 + this.presetItems.length) % this.presetItems.length];
-          prev.focus();
-          this.selectPreset(prev.dataset.preset);
-        } else if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          this.selectPreset(item.dataset.preset);
-        }
-      });
-    });
-
-    // Fine-tune sliders
     bindRange(e.rngPitch, (v) => { this.getConfig().fx.pitchSt = v; });
+    bindRange(e.rngFormant, (v) => { this.getConfig().fx.formant = v; });
     bindRange(e.rngTone, (v) => { this.getConfig().fx.tone = v; });
     bindRange(e.rngRobot, (v) => { this.getConfig().fx.robotHz = v; });
+    bindRange(e.rngModDepth, (v) => {
+      const fx = this.getConfig().fx;
+      fx.modDepth = v;
+      if (v > 0 && fx.modMode === "off") fx.modMode = "flanger";
+    });
+    bindRange(e.rngGlitch, (v) => { this.getConfig().fx.glitch = v; });
     bindRange(e.rngDrive, (v) => { this.getConfig().fx.drive = v; });
     bindRange(e.rngCrush, (v) => { this.getConfig().fx.crush = v; });
     bindRange(e.rngSpace, (v) => { this.getConfig().fx.space = v; });
@@ -272,6 +343,7 @@ export class BragiVoiceView {
       const ro = new ResizeObserver(() => {
         const active = this.els.presetStage.querySelector('.preset-item[aria-checked="true"]');
         this.movePresetGlide(active, true);
+        positionCatGlide(this.els.catBar, this.els.catGlide, true);
       });
       ro.observe(this.els.presetStage);
     }
@@ -279,6 +351,7 @@ export class BragiVoiceView {
     window.addEventListener("resize", () => {
       const active = this.els.presetStage.querySelector('.preset-item[aria-checked="true"]');
       this.movePresetGlide(active, true);
+      positionCatGlide(this.els.catBar, this.els.catGlide, true);
     });
   }
 }

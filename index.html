@@ -202,6 +202,12 @@
               </div>
             </div>
 
+            <div class="preset-filter-row">
+              <div class="segmented" id="preset-cat-bar" role="radiogroup" aria-label="Filtrar categoria de vozes">
+                <div class="segmented-glide" id="preset-cat-glide" aria-hidden="true"></div>
+              </div>
+            </div>
+
             <div class="preset-stage" id="preset-stage" role="radiogroup" aria-label="Vozes disponíveis">
               <div class="preset-glide" id="preset-glide" aria-hidden="true"></div>
             </div>
@@ -223,10 +229,18 @@
 
               <div class="slider-field">
                 <div class="slider-head">
+                  <label class="slider-label" for="rng-formant">Formante vocal</label>
+                  <span class="slider-val tabular" id="val-formant">0%</span>
+                </div>
+                <input type="range" id="rng-formant" min="-100" max="100" step="1" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
                   <label class="slider-label" for="rng-tone">Corpo e brilho</label>
                   <span class="slider-val tabular" id="val-tone">0%</span>
                 </div>
-                <input type="range" id="rng-tone" min="-100" max="100" step="5" value="0" />
+                <input type="range" id="rng-tone" min="-100" max="100" step="1" value="0" />
               </div>
 
               <div class="slider-field">
@@ -235,6 +249,22 @@
                   <span class="slider-val tabular" id="val-robot">Off</span>
                 </div>
                 <input type="range" id="rng-robot" min="0" max="140" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-mod-depth">Flanger / Chorus</label>
+                  <span class="slider-val tabular" id="val-mod-depth">0%</span>
+                </div>
+                <input type="range" id="rng-mod-depth" min="0" max="100" step="2" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label class="slider-label" for="rng-glitch">Falha de sinal (Glitch)</label>
+                  <span class="slider-val tabular" id="val-glitch">0%</span>
+                </div>
+                <input type="range" id="rng-glitch" min="0" max="100" step="2" value="0" />
               </div>
 
               <div class="slider-field">

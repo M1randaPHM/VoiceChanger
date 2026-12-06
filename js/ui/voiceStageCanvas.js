@@ -50,7 +50,6 @@ export class BragiVoiceStageCanvas {
     const drawW = w - 38;
     const centerY = h * 0.54;
 
-    // Subtle horizon hairline
     ctx.strokeStyle = "rgba(186, 224, 255, 0.08)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -85,20 +84,21 @@ export class BragiVoiceStageCanvas {
     this.meterHold = peak > this.meterHold ? peak : Math.max(0, this.meterHold - 0.0045);
 
     if (!this.prefersReduced) {
-      this.phase += 0.02 + energy * 0.048;
+      const speedMul = preset === "subaquatico" ? 0.55 : preset === "ventilador" ? 1.8 : 1;
+      this.phase += (0.02 + energy * 0.048) * speedMul;
     }
 
-    // Subtle reflected spectrum bars along the bottom
+    // Spectrum bars reflected along bottom
     if (this.freqBuf && (this.engine.running || this.engine.isLoopbackPlaying)) {
       const bars = 64;
       const step = Math.floor((this.freqBuf.length * 0.32) / bars);
       const barW = drawW / bars;
-      const isDemon = fxActive && preset === "demonio";
+      const isCrimsonAccent = fxActive && (preset === "demonio" || preset === "falhando");
       for (let b = 0; b < bars; b++) {
         const v = this.freqBuf[b * step] / 255;
         const bh = v * (h * 0.28);
         if (bh > 1) {
-          ctx.fillStyle = isDemon
+          ctx.fillStyle = isCrimsonAccent
             ? `rgba(244, 63, 94, ${0.07 + v * 0.18})`
             : `rgba(86, 204, 242, ${0.07 + v * 0.2})`;
           ctx.fillRect(b * barW + 2, h - bh, Math.max(2, barW - 4), bh);
@@ -106,26 +106,32 @@ export class BragiVoiceStageCanvas {
       }
     }
 
-    // Multi-layer preset-reactive harmonic ribbons
     const activeStyle = fxActive ? preset : "limpo";
-    const layers = activeStyle === "caverna" ? 4 : activeStyle === "espectro" || activeStyle === "demonio" ? 3 : 2;
-    const isCrimson = activeStyle === "demonio";
+    const layers =
+      activeStyle === "caverna" || activeStyle === "catedral"
+        ? 4
+        : activeStyle === "espectro" || activeStyle === "demonio" || activeStyle === "alienigena"
+          ? 3
+          : 2;
+    const isCrimson = activeStyle === "demonio" || activeStyle === "falhando";
 
     for (let layer = 0; layer < layers; layer++) {
       ctx.beginPath();
-      const points = activeStyle === "robo" || activeStyle === "retro" ? 48 : 120;
-      const amp = (14 + energy * (h * 0.36)) * (1 - layer * 0.23);
-      const alpha = (this.engine.bypassed ? 0.5 : 0.9) - layer * 0.24;
+      const points = activeStyle === "robo" || activeStyle === "retro" || activeStyle === "falhando" ? 52 : 120;
+      const amp = (14 + energy * (h * 0.36)) * (1 - layer * 0.22);
+      const alpha = (this.engine.bypassed ? 0.5 : 0.9) - layer * 0.22;
 
       if (isCrimson && layer > 0) {
         ctx.strokeStyle = `rgba(244, 63, 94, ${alpha * 0.72})`;
+      } else if (activeStyle === "feminina" && layer === 0) {
+        ctx.strokeStyle = `rgba(214, 245, 255, ${alpha})`;
       } else {
         ctx.strokeStyle = layer === 0
           ? `rgba(155, 228, 255, ${alpha})`
           : `rgba(86, 204, 242, ${alpha * 0.65})`;
       }
       ctx.lineWidth = layer === 0 ? 2.1 : 1.25;
-      ctx.shadowColor = layer === 0 ? (isCrimson ? "rgba(244, 63, 94, 0.3)" : "rgba(86, 204, 242, 0.38)") : "transparent";
+      ctx.shadowColor = layer === 0 ? (isCrimson ? "rgba(244, 63, 94, 0.32)" : "rgba(86, 204, 242, 0.38)") : "transparent";
       ctx.shadowBlur = layer === 0 ? 11 : 0;
 
       for (let i = 0; i <= points; i++) {
@@ -140,8 +146,9 @@ export class BragiVoiceStageCanvas {
         }
 
         let freqMul = 11;
-        if (activeStyle === "gigante" || activeStyle === "demonio") freqMul = 6.5;
-        else if (activeStyle === "agudo") freqMul = 21;
+        if (activeStyle === "gigante" || activeStyle === "demonio" || activeStyle === "trailer") freqMul = 6.5;
+        else if (activeStyle === "subaquatico") freqMul = 5.0;
+        else if (activeStyle === "agudo" || activeStyle === "feminina") freqMul = 19;
 
         let wave = Math.sin(t * freqMul - this.phase * (1 + layer * 0.18) + layer * 1.15);
 
@@ -149,10 +156,20 @@ export class BragiVoiceStageCanvas {
           wave = Math.round(wave * 2) / 2;
         } else if (activeStyle === "retro") {
           wave = Math.round(wave * 3) / 3;
-        } else if (activeStyle === "radio" || activeStyle === "megafone") {
-          wave = Math.tanh(wave * 2.4) + Math.sin(t * 52 + this.phase * 3.5) * 0.2 * energy;
-        } else if (activeStyle === "espectro") {
-          wave = Math.sin(t * 14 - this.phase + layer * 2.0) * Math.cos(t * 5 + this.phase * 0.55);
+        } else if (activeStyle === "falhando") {
+          const gateDrop = Math.sin(t * 23 + this.phase * 4.5) > 0.52 ? 0.08 : 1;
+          wave = (Math.round(wave * 2.5) / 2.5) * gateDrop;
+        } else if (activeStyle === "ventilador") {
+          const chop = 0.25 + 0.75 * Math.abs(Math.sin(t * 30 - this.phase * 3.8));
+          wave *= chop;
+        } else if (activeStyle === "alienigena") {
+          wave = Math.sin(t * 15 - this.phase * 1.6 + Math.sin(t * 6 + this.phase) * 2.1);
+        } else if (activeStyle === "subaquatico") {
+          wave = Math.sin(t * 5 - this.phase + Math.sin(t * 3 - this.phase * 0.7) * 1.2);
+        } else if (activeStyle === "radio" || activeStyle === "megafone" || activeStyle === "telefone" || activeStyle === "astronauta") {
+          wave = Math.tanh(wave * 2.4) + Math.sin(t * 52 + this.phase * 3.5) * 0.18 * energy;
+        } else if (activeStyle === "espectro" || activeStyle === "catedral") {
+          wave = Math.sin(t * 12 - this.phase + layer * 1.9) * Math.cos(t * 4.5 + this.phase * 0.5);
         }
 
         const y = centerY + (wave * (0.28 + energy * 0.72) + liveSample) * amp * env;

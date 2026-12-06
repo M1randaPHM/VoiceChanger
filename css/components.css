@@ -412,6 +412,27 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Voice Preset Deck */
+.preset-filter-row {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+#preset-cat-bar {
+  grid-auto-columns: auto;
+}
+
+@media (max-width: 560px) {
+  #preset-cat-bar {
+    width: 100%;
+    grid-auto-columns: 1fr;
+  }
+
+  #preset-cat-bar .segmented-option {
+    padding: 0 6px;
+  }
+}
+
 .voice-studio-grid.is-bypassed .preset-stage,
 .voice-studio-grid.is-bypassed .tune-grid {
   opacity: 0.42;
@@ -444,18 +465,18 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid rgba(86, 204, 242, 0.55);
   pointer-events: none;
   z-index: 1;
-  transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out);
+  transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 160ms var(--ease-out);
 }
 
 .preset-item {
   position: relative;
   z-index: 2;
-  padding: 16px 13px;
+  padding: 13px 12px;
   border-radius: 8px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   user-select: none;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
