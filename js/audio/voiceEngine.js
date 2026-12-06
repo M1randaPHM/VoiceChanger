@@ -9,7 +9,7 @@ export class BragiVoiceEngine {
     this.workletReady = false;
     this.running = false;
     this.muted = false;
-    this.bypassed = false; // Instant A/B: Bragi vs Original
+    this.bypassed = false;
 
     this.inputDeviceId = "default";
     this.mainOutputId = "default";
@@ -86,13 +86,13 @@ export class BragiVoiceEngine {
     const bypassGain = ctx.createGain();
     bypassGain.gain.value = 0;
 
-    // Gentle high-pass (85 Hz) for noise reduction without boosting floor
+    // Gentle high-pass (85 Hz) for noise reduction
     const hpNoise = ctx.createBiquadFilter();
     hpNoise.type = "highpass";
     hpNoise.frequency.value = 85;
     hpNoise.Q.value = 0.707;
 
-    // AudioWorklet: Center normalizer + Noise Gate + Pitch Shifter + Bitcrusher
+    // AudioWorklet: Center normalizer + Gate + Pitch + Bitcrusher + Tremolo + Lag Glitch
     let workletNode = null;
     if (ctx.audioWorklet) {
       try {
@@ -116,11 +116,30 @@ export class BragiVoiceEngine {
       workletNode = ctx.createGain();
     }
 
-    // Dry vs Wet blend after Noise Reduction
     const dryGain = ctx.createGain();
     const wetGain = ctx.createGain();
 
-    // Tone / Character shaping (Warmth + Clarity)
+    // 3-Band Vocal Formant / Tract Sculptor (Feminina / Trailer / Anônimo / Gigante)
+    const formantChest = ctx.createBiquadFilter();
+    formantChest.type = "peaking";
+    formantChest.frequency.value = 175;
+    formantChest.Q.value = 1.0;
+
+    const formantBody = ctx.createBiquadFilter();
+    formantBody.type = "peaking";
+    formantBody.frequency.value = 1150;
+    formantBody.Q.value = 1.25;
+
+    const formantBright = ctx.createBiquadFilter();
+    formantBright.type = "peaking";
+    formantBright.frequency.value = 3350;
+    formantBright.Q.value = 1.2;
+
+    const formantAir = ctx.createBiquadFilter();
+    formantAir.type = "highshelf";
+    formantAir.frequency.value = 8800;
+
+    // General Tone Shelves
     const toneLow = ctx.createBiquadFilter();
     toneLow.type = "lowshelf";
     toneLow.frequency.value = 210;
@@ -143,21 +162,58 @@ export class BragiVoiceEngine {
     ringVca.gain.value = 1;
     ringDepth.connect(ringVca.gain);
 
-    // Saturation / Distortion
+    // LFO Flanger / Chorus Delay (Alienígena / Anônimo / Espectro / Astronauta)
+    const modDelay = ctx.createDelay(0.08);
+    modDelay.delayTime.value = 0.008;
+    const modFeedback = ctx.createGain();
+    modFeedback.gain.value = 0;
+    const modWetGain = ctx.createGain();
+    modWetGain.gain.value = 0;
+
+    const modLfo = ctx.createOscillator();
+    modLfo.type = "sine";
+    modLfo.frequency.value = 1.5;
+    modLfo.start();
+    const modLfoDepth = ctx.createGain();
+    modLfoDepth.gain.value = 0;
+    modLfo.connect(modLfoDepth);
+    modLfoDepth.connect(modDelay.delayTime);
+
+    modDelay.connect(modFeedback);
+    modFeedback.connect(modDelay);
+
+    // Saturation / Drive
     const shaper = ctx.createWaveShaper();
     shaper.curve = this.makeDistortionCurve(0);
     shaper.oversample = "2x";
 
-    // Bandpass Character Filters (Radio / Megaphone / Dark / Spectral)
+    // Character Bandpass + Underwater LFO Modulation
     const bandHp = ctx.createBiquadFilter();
     bandHp.type = "highpass";
-    bandHp.frequency.value = 60;
+    bandHp.frequency.value = 55;
 
     const bandLp = ctx.createBiquadFilter();
     bandLp.type = "lowpass";
     bandLp.frequency.value = 18000;
+    bandLp.Q.value = 0.707;
 
-    // Space: Feedback Echo + Procedural Reverb
+    const uwLfo = ctx.createOscillator();
+    uwLfo.type = "sine";
+    uwLfo.frequency.value = 0.65;
+    uwLfo.start();
+    const uwLfoDepth = ctx.createGain();
+    uwLfoDepth.gain.value = 0;
+    uwLfo.connect(uwLfoDepth);
+    uwLfoDepth.connect(bandLp.frequency);
+
+    // Optional Trailer Punch Compressor (only engaged on Trailer preset)
+    const trailerComp = ctx.createDynamicsCompressor();
+    trailerComp.threshold.value = -20;
+    trailerComp.ratio.value = 1;
+    trailerComp.attack.value = 0.005;
+    trailerComp.release.value = 0.12;
+
+    // Echo + Dual Reverbs (Room vs Giant 4.2s Cathedral)
     const echoDelay = ctx.createDelay(1.0);
     echoDelay.delayTime.value = 0.16;
     const echoFb = ctx.createGain();
@@ -165,16 +221,22 @@ export class BragiVoiceEngine {
     echoDelay.connect(echoFb);
     echoFb.connect(echoDelay);
 
-    const reverb = ctx.createConvolver();
-    reverb.buffer = this.createImpulseResponse(ctx, 1.9, 2.7);
+    const reverbRoom = ctx.createConvolver();
+    reverbRoom.buffer = this.createImpulseResponse(ctx, 1.85, 2.7);
 
-    const spaceSend = ctx.createGain();
-    spaceSend.gain.value = 0;
+    const reverbCathedral = ctx.createConvolver();
+    reverbCathedral.buffer = this.createImpulseResponse(ctx, 4.2, 1.9);
+
+    const roomSend = ctx.createGain();
+    roomSend.gain.value = 0;
+    const cathedralSend = ctx.createGain();
+    cathedralSend.gain.value = 0;
+    const echoSend = ctx.createGain();
+    echoSend.gain.value = 0;
 
     const processedGain = ctx.createGain();
     processedGain.gain.value = 1;
 
-    // Output stage (strictly balanced stereo + safety limiter)
     const outputGain = ctx.createGain();
     outputGain.gain.value = 1;
 
@@ -198,34 +260,51 @@ export class BragiVoiceEngine {
     const monitorDest = ctx.createMediaStreamDestination();
     monitorDest.channelCount = 2;
 
-    // Wire graph
+    // Wire Bypass Path
     entryBus.connect(rawMono);
     rawStereo.connect(bypassGain);
     bypassGain.connect(outputGain);
 
-    // Processed Voice Changer path
+    // Wire Processed Voice Changer Path
     entryBus.connect(hpNoise);
     hpNoise.connect(workletNode);
 
-    // Dry path (gated clean centered voice for parallel mix like Espectro/Demônio)
+    // Dry mix branch (clean voice for parallel blend like Espectro / Catedral / Anônimo)
     rawStereo.connect(dryGain);
     dryGain.connect(processedGain);
 
-    // Wet FX path
-    workletNode.connect(toneLow);
+    // Wet FX chain
+    workletNode.connect(formantChest);
+    formantChest.connect(formantBody);
+    formantBody.connect(formantBright);
+    formantBright.connect(formantAir);
+    formantAir.connect(toneLow);
     toneLow.connect(toneHigh);
     toneHigh.connect(ringVca);
+
+    // Parallel Flanger/Chorus branch mixed right before shaper
     ringVca.connect(shaper);
+    ringVca.connect(modDelay);
+    modDelay.connect(modWetGain);
+    modWetGain.connect(shaper);
+
     shaper.connect(bandHp);
     bandHp.connect(bandLp);
-    bandLp.connect(wetGain);
+    bandLp.connect(trailerComp);
+    trailerComp.connect(wetGain);
 
-    // Parallel Echo + Reverb space
-    bandLp.connect(echoDelay);
-    bandLp.connect(reverb);
-    echoDelay.connect(spaceSend);
-    reverb.connect(spaceSend);
-    spaceSend.connect(wetGain);
+    // Parallel Space (Echo + Room + Cathedral)
+    trailerComp.connect(echoDelay);
+    echoDelay.connect(echoSend);
+    echoSend.connect(wetGain);
+
+    trailerComp.connect(reverbRoom);
+    reverbRoom.connect(roomSend);
+    roomSend.connect(wetGain);
+
+    trailerComp.connect(reverbCathedral);
+    reverbCathedral.connect(cathedralSend);
+    cathedralSend.connect(wetGain);
 
     wetGain.connect(processedGain);
     processedGain.connect(outputGain);
@@ -248,18 +327,33 @@ export class BragiVoiceEngine {
       workletNode,
       dryGain,
       wetGain,
+      formantChest,
+      formantBody,
+      formantBright,
+      formantAir,
       toneLow,
       toneHigh,
       ringOsc,
       ringDepth,
       ringVca,
+      modDelay,
+      modFeedback,
+      modWetGain,
+      modLfo,
+      modLfoDepth,
       shaper,
       bandHp,
       bandLp,
+      uwLfo,
+      uwLfoDepth,
+      trailerComp,
       echoDelay,
       echoFb,
-      reverb,
-      spaceSend,
+      reverbRoom,
+      reverbCathedral,
+      echoSend,
+      roomSend,
+      cathedralSend,
       processedGain,
       outputGain,
       safetyLimiter,
@@ -384,66 +478,122 @@ export class BragiVoiceEngine {
 
     const now = this.ctx.currentTime;
     const n = this.nodes;
+    const fx = cfg.fx;
     const fxOn = cfg.fxEnabled && !this.bypassed;
 
     // Instant A/B Bypass
     n.bypassGain.gain.setTargetAtTime(this.bypassed ? 1 : 0, now, 0.015);
     n.processedGain.gain.setTargetAtTime(this.bypassed ? 0 : 1, now, 0.015);
 
-    // Subtle high-pass when Noise Reduction is active
+    // Subtle high-pass for noise reduction
     const nrActive = cfg.noise.webrtcNs || cfg.noise.gateEnabled;
     n.hpNoise.frequency.setTargetAtTime(nrActive ? 85 : 20, now, 0.02);
 
-    // Worklet params: Gate + Pitch + Bitcrusher
+    // Worklet params: Gate + Pitch + Bitcrusher + Tremolo + Glitch
     if (this.workletReady && n.workletNode.parameters) {
       const p = n.workletNode.parameters;
       p.get("gateEnabled").setValueAtTime(cfg.noise.gateEnabled ? 1 : 0, now);
       p.get("gateThresholdDb").setValueAtTime(cfg.noise.gateThresholdDb, now);
-      p.get("pitchRatio").setValueAtTime(fxOn ? Math.pow(2, cfg.fx.pitchSt / 12) : 1, now);
-      p.get("crushAmount").setValueAtTime(fxOn ? cfg.fx.crush / 100 : 0, now);
+      p.get("pitchRatio").setValueAtTime(fxOn ? Math.pow(2, fx.pitchSt / 12) : 1, now);
+      p.get("crushAmount").setValueAtTime(fxOn ? fx.crush / 100 : 0, now);
+      p.get("tremoloHz").setValueAtTime(fxOn ? (fx.tremoloHz || 0) : 0, now);
+      p.get("tremoloDepth").setValueAtTime(fxOn ? ((fx.tremoloDepth || 0) / 100) : 0, now);
+      p.get("glitchAmount").setValueAtTime(fxOn ? ((fx.glitch || 0) / 100) : 0, now);
       p.get("bypassFx").setValueAtTime(fxOn ? 0 : 1, now);
     }
 
     // Dry / Wet blend
-    const wetRatio = fxOn ? cfg.fx.mix / 100 : 1;
+    const wetRatio = fxOn ? fx.mix / 100 : 1;
     const dryRatio = fxOn ? 1 - wetRatio : 0;
     n.wetGain.gain.setTargetAtTime(wetRatio, now, 0.02);
     n.dryGain.gain.setTargetAtTime(dryRatio, now, 0.02);
 
-    // Tone shaping (-100 dark/warm to +100 bright)
-    const toneNorm = fxOn ? cfg.fx.tone / 100 : 0;
-    n.toneLow.gain.setTargetAtTime(-toneNorm * 6.5, now, 0.02);
-    n.toneHigh.gain.setTargetAtTime(toneNorm * 6.5, now, 0.02);
+    // Formant / Vocal Tract Sculpting (-100 deep chest to +100 feminine bright tract)
+    const fm = fxOn ? (fx.formant || 0) / 100 : 0;
+    n.formantChest.gain.setTargetAtTime(fm > 0 ? -fm * 8.5 : -fm * 6.5, now, 0.02);
+    n.formantBody.frequency.setTargetAtTime(fm >= 0 ? 1280 : 520, now, 0.02);
+    n.formantBody.gain.setTargetAtTime(fm >= 0 ? fm * 4.5 : -fm * 3.8, now, 0.02);
+    n.formantBright.gain.setTargetAtTime(fm * 5.2, now, 0.02);
+    n.formantAir.gain.setTargetAtTime(fm > 0 ? fm * 4.8 : fm * 2.5, now, 0.02);
+
+    // Tone shaping
+    const toneNorm = fxOn ? fx.tone / 100 : 0;
+    n.toneLow.gain.setTargetAtTime(-toneNorm * 6.0, now, 0.02);
+    n.toneHigh.gain.setTargetAtTime(toneNorm * 6.0, now, 0.02);
 
     // Ring Modulator
-    const rHz = fxOn ? cfg.fx.robotHz : 0;
-    n.ringOsc.frequency.setTargetAtTime(Math.max(18, rHz || 60), now, 0.02);
+    const rHz = fxOn ? fx.robotHz : 0;
+    n.ringOsc.frequency.setTargetAtTime(Math.max(16, rHz || 60), now, 0.02);
     n.ringDepth.gain.setTargetAtTime(rHz > 0 ? 0.68 : 0, now, 0.02);
 
-    // Saturation / Drive
-    n.shaper.curve = this.makeDistortionCurve(fxOn ? cfg.fx.drive : 0);
+    // LFO Flanger / Chorus / Metallic Comb
+    const modMode = fxOn ? (fx.modMode || "off") : "off";
+    const modAmt = fxOn ? ((fx.modDepth || 0) / 100) : 0;
+    if (modMode === "flanger" && modAmt > 0.01) {
+      n.modDelay.delayTime.setTargetAtTime(0.0055, now, 0.02);
+      n.modLfo.frequency.setTargetAtTime(2.4, now, 0.02);
+      n.modLfoDepth.gain.setTargetAtTime(0.0038 * modAmt, now, 0.02);
+      n.modFeedback.gain.setTargetAtTime(0.62 * modAmt, now, 0.02);
+      n.modWetGain.gain.setTargetAtTime(0.75 * modAmt, now, 0.02);
+    } else if (modMode === "chorus" && modAmt > 0.01) {
+      n.modDelay.delayTime.setTargetAtTime(0.022, now, 0.02);
+      n.modLfo.frequency.setTargetAtTime(0.85, now, 0.02);
+      n.modLfoDepth.gain.setTargetAtTime(0.007 * modAmt, now, 0.02);
+      n.modFeedback.gain.setTargetAtTime(0.18 * modAmt, now, 0.02);
+      n.modWetGain.gain.setTargetAtTime(0.65 * modAmt, now, 0.02);
+    } else if (modMode === "comb" && modAmt > 0.01) {
+      n.modDelay.delayTime.setTargetAtTime(0.016, now, 0.02);
+      n.modLfo.frequency.setTargetAtTime(0.3, now, 0.02);
+      n.modLfoDepth.gain.setTargetAtTime(0.0006, now, 0.02);
+      n.modFeedback.gain.setTargetAtTime(0.46 * modAmt, now, 0.02);
+      n.modWetGain.gain.setTargetAtTime(0.55 * modAmt, now, 0.02);
+    } else {
+      n.modLfoDepth.gain.setTargetAtTime(0, now, 0.02);
+      n.modFeedback.gain.setTargetAtTime(0, now, 0.02);
+      n.modWetGain.gain.setTargetAtTime(0, now, 0.02);
+    }
 
-    // Bandpass character
+    // Saturation / Drive
+    n.shaper.curve = this.makeDistortionCurve(fxOn ? fx.drive : 0);
+
+    // Character Bandpass + Underwater LFO
     let hpF = 55;
     let lpF = 18000;
+    let lpQ = 0.707;
+    let uwAmt = 0;
+
     if (fxOn) {
-      if (cfg.fx.band === "radio") { hpF = 490; lpF = 2500; }
-      else if (cfg.fx.band === "megaphone") { hpF = 560; lpF = 3300; }
-      else if (cfg.fx.band === "metal") { hpF = 170; lpF = 6800; }
-      else if (cfg.fx.band === "dark") { hpF = 45; lpF = 5200; }
-      else if (cfg.fx.band === "warm") { hpF = 50; lpF = 9000; }
-      else if (cfg.fx.band === "spectral") { hpF = 130; lpF = 7600; }
+      if (fx.band === "radio") { hpF = 490; lpF = 2500; }
+      else if (fx.band === "megaphone") { hpF = 560; lpF = 3300; }
+      else if (fx.band === "telephone") { hpF = 620; lpF = 2150; lpQ = 1.6; }
+      else if (fx.band === "helmet") { hpF = 340; lpF = 3100; lpQ = 1.8; }
+      else if (fx.band === "underwater") { hpF = 55; lpF = 520; lpQ = 2.4; uwAmt = 220; }
+      else if (fx.band === "anonymous") { hpF = 180; lpF = 4400; }
+      else if (fx.band === "metal") { hpF = 170; lpF = 6800; }
+      else if (fx.band === "dark") { hpF = 45; lpF = 5200; }
+      else if (fx.band === "warm") { hpF = 50; lpF = 9200; }
+      else if (fx.band === "spectral") { hpF = 130; lpF = 7600; }
     }
     n.bandHp.frequency.setTargetAtTime(hpF, now, 0.02);
     n.bandLp.frequency.setTargetAtTime(lpF, now, 0.02);
+    n.bandLp.Q.setTargetAtTime(lpQ, now, 0.02);
+    n.uwLfoDepth.gain.setTargetAtTime(uwAmt, now, 0.03);
 
-    // Echo & Reverb Space
-    const spaceNorm = fxOn ? cfg.fx.space / 100 : 0;
-    n.echoDelay.delayTime.setTargetAtTime((cfg.fx.echoMs || 150) / 1000, now, 0.03);
-    n.echoFb.gain.setTargetAtTime(spaceNorm * (cfg.fx.echoFb || 0.3), now, 0.02);
-    n.spaceSend.gain.setTargetAtTime(spaceNorm * 0.72, now, 0.02);
+    // Trailer Punch Compression
+    const isTrailer = fxOn && fx.band === "trailer";
+    n.trailerComp.ratio.setTargetAtTime(isTrailer ? 5.5 : 1, now, 0.02);
+    n.trailerComp.threshold.setTargetAtTime(isTrailer ? -24 : 0, now, 0.02);
 
-    // Output volume
+    // Echo & Dual Reverb Space
+    const spaceNorm = fxOn ? fx.space / 100 : 0;
+    const isCathedral = fx.reverbSize === "cathedral";
+    n.echoDelay.delayTime.setTargetAtTime((fx.echoMs || 150) / 1000, now, 0.03);
+    n.echoFb.gain.setTargetAtTime(spaceNorm * (fx.echoFb || 0.28), now, 0.02);
+    n.echoSend.gain.setTargetAtTime(spaceNorm * 0.45, now, 0.02);
+    n.roomSend.gain.setTargetAtTime(!isCathedral ? spaceNorm * 0.72 : 0, now, 0.02);
+    n.cathedralSend.gain.setTargetAtTime(isCathedral ? spaceNorm * 0.92 : 0, now, 0.02);
+
+    // Output gain
     n.outputGain.gain.setTargetAtTime(cfg.outputGainPct / 100, now, 0.02);
     this.updateRoutingGains();
   }
@@ -453,7 +603,6 @@ export class BragiVoiceEngine {
     const now = this.ctx.currentTime;
     const muteVal = this.muted && !this.isLoopbackPlaying ? 0 : 1;
     this.nodes.muteGain.gain.setTargetAtTime(muteVal, now, 0.015);
-    // Keep 5s test playback private on headphones so VB-Cable stays silent during testing
     this.nodes.toMainGain.gain.setTargetAtTime(this.isLoopbackPlaying ? 0 : 1, now, 0.015);
     this.nodes.toMonitorGain.gain.setTargetAtTime(this.monitorVoice || this.isLoopbackPlaying ? 1 : 0, now, 0.015);
   }
