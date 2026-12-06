@@ -1,0 +1,113 @@
+:root {
+  /* Nordic Obsidian + Glacial Ice + Snow + Surgical Crimson */
+  --bg: #060A0F;
+  --surface: #0B111A;
+  --surface-elevated: #111A27;
+  --surface-hover: #162233;
+  --surface-glass: rgba(11, 17, 26, 0.84);
+
+  --border: rgba(186, 224, 255, 0.09);
+  --border-strong: rgba(186, 224, 255, 0.19);
+  --border-accent: rgba(86, 204, 242, 0.45);
+
+  --text: #F1F5F9;
+  --text-muted: #8EA7C2;
+  --text-dim: #647D99;
+
+  --accent: #56CCF2;
+  --accent-bright: #9BE4FF;
+  --accent-soft: rgba(86, 204, 242, 0.12);
+  --accent-glow: rgba(86, 204, 242, 0.28);
+
+  --danger: #F43F5E;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-border: rgba(244, 63, 94, 0.48);
+
+  /* Typography: 2 families + tabular-nums */
+  --font-display: "Syne", system-ui, -apple-system, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  /* Strict 3-size body scale (brand wordmark and main hero title exempt) */
+  --text-heading: 1.125rem; /* 18px */
+  --text-body: 0.9375rem;   /* 15px */
+  --text-sm: 0.8125rem;     /* 13px */
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+
+  /* Layout */
+  --header-h: 64px;
+  --container-max: 1360px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 75% 42% at 50% -12%, rgba(86, 204, 242, 0.085), transparent 68%),
+    var(--bg);
+  color: var(--text);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  overflow-x: clip;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select {
+  font-family: inherit;
+  color: inherit;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bragi-frost" x1="10" y1="8" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8F1FF" />
+      <stop offset="48%" stop-color="#56CCF2" />
+      <stop offset="100%" stop-color="#38A8D8" />
+    </linearGradient>
+  </defs>
+  <g id="bragi-rune">
+    <rect id="bragi-stem" x="10" y="8" width="5.5" height="48" rx="1.2" fill="url(#bragi-frost)" />
+    <path id="bragi-upper" d="M22 14.5V9L47 19.5L22 30V24.5" stroke="url(#bragi-frost)" stroke-width="3.4" stroke-linejoin="miter" stroke-linecap="square" />
+    <path id="bragi-wave-top" d="M19 19.5H24.5L27 14.2L30.5 24.8L33.5 16.5L36 19.5H43" stroke="#9BE4FF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+    <path id="bragi-lower" d="M22 39.5V34L47 44.5L22 55V49.5" stroke="url(#bragi-frost)" stroke-width="3.4" stroke-linejoin="miter" stroke-linecap="square" />
+    <path id="bragi-wave-bot" d="M19 44.5H24.5L27 40.2L30.5 48.8L33.5 42L36 44.5H43" stroke="#9BE4FF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <rect id="bragi-crimson" x="53" y="27.5" width="3.8" height="9" rx="1.9" fill="#F43F5E" />
+</svg>
