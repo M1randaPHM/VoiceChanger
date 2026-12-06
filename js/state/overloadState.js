@@ -97,6 +97,7 @@ export function createDefaultOverloadConfig() {
     enabled: false,
     presetId: "alto_limpo",
     monitorVolPct: 35,
+    antiAgc: false,
     params: {}
   };
   return applyOverloadPreset(cfg, "alto_limpo");

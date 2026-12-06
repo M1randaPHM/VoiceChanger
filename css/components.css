@@ -594,6 +594,90 @@ input[type="range"]::-moz-range-thumb {
   transition: transform 70ms linear;
 }
 
+/* Stereo L/R Balance & 8D Auto-Pan */
+.pan-block {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pan-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pan-slider-wrap {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pan-slider-wrap .slider-val {
+  min-width: 56px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pan-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pan-ch-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pan-ch-fill {
+  height: 100%;
+  width: 100%;
+  background-color: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 65ms linear;
+}
+
+/* Experimental Anti-AGC Extra Block */
+.extra-block {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.extra-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.extra-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.extra-title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
 .preset-glide {
   position: absolute;
   top: 0;

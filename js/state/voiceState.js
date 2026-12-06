@@ -479,7 +479,9 @@ export function createDefaultVoiceConfig() {
       gateThresholdDb: -45
     },
     fx: {},
-    outputGainPct: 100
+    outputGainPct: 100,
+    pan: 0, // -100 (left) to +100 (right)
+    autoPan8d: false
   };
   return applyPresetToConfig(cfg, "limpo");
 }

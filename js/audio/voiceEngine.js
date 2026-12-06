@@ -27,12 +27,18 @@ export class BragiVoiceEngine {
     this.telemetry = {
       inputRmsDb: -60,
       outputRmsDb: -60,
+      leftRms: 0,
+      rightRms: 0,
+      effectivePan: 0,
       gateOpen: true,
       overloadClipPct: 0,
       overloadRmsDb: -60
     };
 
     this.postTimeBuf = new Float32Array(2048);
+    this.leftBuf = new Float32Array(512);
+    this.rightBuf = new Float32Array(512);
+    this.autoPanPhase = 0;
     this.meterTimer = null;
   }
 
@@ -294,6 +300,29 @@ export class BragiVoiceEngine {
     overloadTreble.type = "highshelf";
     overloadTreble.frequency.value = 6500;
 
+    // Experimental Anti-AGC (Discord / Roblox psychoacoustic loudness concentrator)
+    const antiAgcHp = ctx.createBiquadFilter();
+    antiAgcHp.type = "highpass";
+    antiAgcHp.frequency.value = 20;
+    antiAgcHp.Q.value = 0.707;
+
+    const antiAgcLp = ctx.createBiquadFilter();
+    antiAgcLp.type = "lowpass";
+    antiAgcLp.frequency.value = 20000;
+    antiAgcLp.Q.value = 0.707;
+
+    const antiAgcMid = ctx.createBiquadFilter();
+    antiAgcMid.type = "peaking";
+    antiAgcMid.frequency.value = 1450;
+    antiAgcMid.Q.value = 1.0;
+    antiAgcMid.gain.value = 0;
+
+    const antiAgcEarPeak = ctx.createBiquadFilter();
+    antiAgcEarPeak.type = "peaking";
+    antiAgcEarPeak.frequency.value = 3100;
+    antiAgcEarPeak.Q.value = 1.15;
+    antiAgcEarPeak.gain.value = 0;
+
     let overloadWorklet = null;
     if (ctx.audioWorklet) {
       try {
@@ -319,6 +348,19 @@ export class BragiVoiceEngine {
 
     const finalOutBus = ctx.createGain();
     finalOutBus.gain.value = 1;
+
+    // True L/R Stereo Balance Stage (Left / Center / Right / 8D Auto-Pan)
+    const panSplitter = ctx.createChannelSplitter(2);
+    const panGainL = ctx.createGain();
+    panGainL.gain.value = 1;
+    const panGainR = ctx.createGain();
+    panGainR.gain.value = 1;
+    const panMerger = ctx.createChannelMerger(2);
+
+    const analyserL = ctx.createAnalyser();
+    analyserL.fftSize = 512;
+    const analyserR = ctx.createAnalyser();
+    analyserR.fftSize = 512;
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
@@ -394,12 +436,25 @@ export class BragiVoiceEngine {
     overloadWallComp2.connect(overloadBass);
     overloadBass.connect(overloadMidHigh);
     overloadMidHigh.connect(overloadTreble);
-    overloadTreble.connect(overloadWorklet);
+    overloadTreble.connect(antiAgcHp);
+    antiAgcHp.connect(antiAgcLp);
+    antiAgcLp.connect(antiAgcMid);
+    antiAgcMid.connect(antiAgcEarPeak);
+    antiAgcEarPeak.connect(overloadWorklet);
     overloadWorklet.connect(overloadWetGain);
     overloadWetGain.connect(finalOutBus);
 
-    finalOutBus.connect(analyser);
-    finalOutBus.connect(muteGain);
+    // Stereo L/R Balance routing after both Voice Changer and Overload
+    finalOutBus.connect(panSplitter);
+    panSplitter.connect(panGainL, 0);
+    panSplitter.connect(panGainR, 1);
+    panGainL.connect(analyserL);
+    panGainR.connect(analyserR);
+    panGainL.connect(panMerger, 0, 0);
+    panGainR.connect(panMerger, 0, 1);
+
+    panMerger.connect(analyser);
+    panMerger.connect(muteGain);
     muteGain.connect(toMainGain);
     muteGain.connect(toMonitorGain);
 
@@ -454,8 +509,18 @@ export class BragiVoiceEngine {
       overloadBass,
       overloadMidHigh,
       overloadTreble,
+      antiAgcHp,
+      antiAgcLp,
+      antiAgcMid,
+      antiAgcEarPeak,
       overloadWorklet,
       finalOutBus,
+      panSplitter,
+      panGainL,
+      panGainR,
+      panMerger,
+      analyserL,
+      analyserR,
       analyser,
       muteGain,
       toMainGain,
@@ -490,7 +555,40 @@ export class BragiVoiceEngine {
         sum += this.postTimeBuf[i] * this.postTimeBuf[i];
       }
       this.telemetry.outputRmsDb = this.linToDb(Math.sqrt(sum / this.postTimeBuf.length));
+
+      // Per-channel L/R meters
+      if (this.nodes.analyserL && this.nodes.analyserR) {
+        this.nodes.analyserL.getFloatTimeDomainData(this.leftBuf);
+        this.nodes.analyserR.getFloatTimeDomainData(this.rightBuf);
+        let sL = 0;
+        let sR = 0;
+        for (let i = 0; i < this.leftBuf.length; i++) {
+          sL += this.leftBuf[i] * this.leftBuf[i];
+          sR += this.rightBuf[i] * this.rightBuf[i];
+        }
+        this.telemetry.leftRms = Math.sqrt(sL / this.leftBuf.length);
+        this.telemetry.rightRms = Math.sqrt(sR / this.rightBuf.length);
+      }
+
+      // 8D Auto-Pan smooth orbital sweep when enabled
+      if (this.currentConfig && this.currentConfig.autoPan8d && !this.bypassed) {
+        this.autoPanPhase += 0.048;
+        const panNorm = Math.sin(this.autoPanPhase);
+        this.applyStereoPanNorm(panNorm);
+      }
     }, 32);
+  }
+
+  applyStereoPanNorm(panNorm) {
+    // panNorm: -1 (100% Left) .. 0 (Center) .. +1 (100% Right)
+    this.telemetry.effectivePan = panNorm;
+    if (!this.ctx || !this.nodes.panGainL) return;
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(-1, Math.min(1, panNorm));
+    const gainL = clamped <= 0 ? 1 : 1 - clamped;
+    const gainR = clamped >= 0 ? 1 : 1 + clamped;
+    this.nodes.panGainL.gain.setTargetAtTime(gainL, now, 0.015);
+    this.nodes.panGainR.gain.setTargetAtTime(gainR, now, 0.015);
   }
 
   async startMic(config) {
@@ -693,8 +791,13 @@ export class BragiVoiceEngine {
     n.roomSend.gain.setTargetAtTime(!isCathedral ? spaceNorm * 0.72 : 0, now, 0.02);
     n.cathedralSend.gain.setTargetAtTime(isCathedral ? spaceNorm * 0.92 : 0, now, 0.02);
 
-    // Output gain
+    // Output gain & Stereo L/R Balance
     n.outputGain.gain.setTargetAtTime(cfg.outputGainPct / 100, now, 0.02);
+    if (this.bypassed) {
+      this.applyStereoPanNorm(0);
+    } else if (!cfg.autoPan8d) {
+      this.applyStereoPanNorm((cfg.pan || 0) / 100);
+    }
     if (this.currentOverload) {
       this.applyOverloadConfig(this.currentOverload);
     } else {
@@ -739,12 +842,21 @@ export class BragiVoiceEngine {
     n.overloadMidHigh.gain.setTargetAtTime(p.midHighDb || 0, now, 0.02);
     n.overloadTreble.gain.setTargetAtTime(p.trebleDb || 0, now, 0.02);
 
+    // Experimental Anti-AGC (concentrates RMS in Fletcher-Munson 1.4–3.8 kHz ear peak, strips sub-bass waste, Opus-safe ceiling)
+    const antiAgcOn = Boolean(ovCfg.antiAgc);
+    n.antiAgcHp.frequency.setTargetAtTime(antiAgcOn ? 185 : 20, now, 0.02);
+    n.antiAgcLp.frequency.setTargetAtTime(antiAgcOn ? 5400 : 20000, now, 0.02);
+    n.antiAgcMid.gain.setTargetAtTime(antiAgcOn ? 3.8 : 0, now, 0.02);
+    n.antiAgcEarPeak.gain.setTargetAtTime(antiAgcOn ? 6.5 : 0, now, 0.02);
+
     if (this.overloadWorkletReady && n.overloadWorklet.parameters) {
       const wp = n.overloadWorklet.parameters;
       const modeInt = p.clipMode === "hard" ? 1 : p.clipMode === "fold" ? 2 : 0;
+      // Keep peak at -0.8 dB when Anti-AGC is active so Opus's brickwall frame limiter doesn't clamp/duck the stream
+      const effectiveCeiling = antiAgcOn ? Math.min(-0.8, p.outputCeilingDb ?? -0.1) : (p.outputCeilingDb ?? -0.1);
       wp.get("preDriveDb").setValueAtTime(p.preDriveDb || 0, now);
       wp.get("clipMode").setValueAtTime(modeInt, now);
-      wp.get("ceilingDb").setValueAtTime(p.outputCeilingDb ?? -0.1, now);
+      wp.get("ceilingDb").setValueAtTime(effectiveCeiling, now);
     }
 
     this.updateRoutingGains();

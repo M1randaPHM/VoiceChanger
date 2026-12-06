@@ -80,7 +80,17 @@ export class BragiVoiceView {
       rngMix: document.getElementById("rng-mix"),
       valMix: document.getElementById("val-mix"),
       rngOutGain: document.getElementById("rng-out-gain"),
-      valOutGain: document.getElementById("val-out-gain")
+      valOutGain: document.getElementById("val-out-gain"),
+
+      // Stereo L/R Balance & 8D Auto-Pan
+      swAutoPan8d: document.getElementById("sw-autopan-8d"),
+      segPanQuick: document.getElementById("seg-pan-quick"),
+      segPanGlide: document.getElementById("seg-pan-glide"),
+      panQuickOptions: Array.from(document.querySelectorAll("#seg-pan-quick .segmented-option")),
+      rngPan: document.getElementById("rng-pan"),
+      valPan: document.getElementById("val-pan"),
+      panFillL: document.getElementById("pan-fill-l"),
+      panFillR: document.getElementById("pan-fill-r")
     };
 
     this.presetItems = [];
@@ -258,6 +268,36 @@ export class BragiVoiceView {
     e.rngOutGain.value = c.outputGainPct;
     e.valOutGain.textContent = `${c.outputGainPct}%`;
 
+    // Stereo L/R Balance
+    const panVal = c.pan || 0;
+    const is8d = Boolean(c.autoPan8d);
+    setSwitch(e.swAutoPan8d, is8d);
+    e.rngPan.value = panVal;
+    e.rngPan.disabled = is8d;
+    if (is8d) {
+      e.valPan.textContent = "8D ativo";
+    } else if (panVal === 0) {
+      e.valPan.textContent = "Centro";
+    } else if (panVal < 0) {
+      e.valPan.textContent = `${Math.abs(panVal)}% E`;
+    } else {
+      e.valPan.textContent = `${panVal}% D`;
+    }
+
+    let matchedQuick = false;
+    e.panQuickOptions.forEach((btn) => {
+      const target = Number(btn.dataset.pan);
+      const isMatch = !is8d && panVal === target;
+      btn.setAttribute("aria-checked", isMatch ? "true" : "false");
+      if (isMatch) matchedQuick = true;
+    });
+    if (matchedQuick) {
+      e.segPanGlide.style.opacity = "1";
+      positionCatGlide(e.segPanQuick, e.segPanGlide, immediateGlide);
+    } else {
+      e.segPanGlide.style.opacity = "0";
+    }
+
     document.querySelectorAll('input[type="range"]').forEach(syncRangeFill);
   }
 
@@ -277,6 +317,18 @@ export class BragiVoiceView {
       const norm = open ? Math.max(0.28, Math.min(1, (t.inputRmsDb + 60) / 52)) : 0.1;
       this.els.gateBarFill.style.transform = `scaleX(${norm.toFixed(3)})`;
       this.els.gateBarFill.classList.toggle("is-closed", !open);
+    }
+
+    // Live L/R channel mini meters
+    const lNorm = Math.min(1, (t.leftRms || 0) * 4.5);
+    const rNorm = Math.min(1, (t.rightRms || 0) * 4.5);
+    if (this.els.panFillL) this.els.panFillL.style.transform = `scaleX(${lNorm.toFixed(3)})`;
+    if (this.els.panFillR) this.els.panFillR.style.transform = `scaleX(${rNorm.toFixed(3)})`;
+
+    if (this.getConfig().autoPan8d) {
+      const ep = Math.round((t.effectivePan || 0) * 100);
+      this.els.rngPan.value = ep;
+      syncRangeFill(this.els.rngPan);
     }
   }
 
@@ -339,11 +391,35 @@ export class BragiVoiceView {
     bindRange(e.rngMix, (v) => { this.getConfig().fx.mix = v; });
     bindRange(e.rngOutGain, (v) => { this.getConfig().outputGainPct = v; });
 
+    e.swAutoPan8d.addEventListener("click", () => {
+      const c = this.getConfig();
+      c.autoPan8d = !c.autoPan8d;
+      this.syncFromConfig();
+      commit();
+    });
+
+    e.panQuickOptions.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const c = this.getConfig();
+        c.autoPan8d = false;
+        c.pan = Number(btn.dataset.pan);
+        this.syncFromConfig();
+        commit();
+      });
+    });
+
+    bindRange(e.rngPan, (v) => {
+      const c = this.getConfig();
+      c.autoPan8d = false;
+      c.pan = v;
+    });
+
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(() => {
         const active = this.els.presetStage.querySelector('.preset-item[aria-checked="true"]');
         this.movePresetGlide(active, true);
         positionCatGlide(this.els.catBar, this.els.catGlide, true);
+        positionCatGlide(this.els.segPanQuick, this.els.segPanGlide, true);
       });
       ro.observe(this.els.presetStage);
     }
@@ -352,6 +428,7 @@ export class BragiVoiceView {
       const active = this.els.presetStage.querySelector('.preset-item[aria-checked="true"]');
       this.movePresetGlide(active, true);
       positionCatGlide(this.els.catBar, this.els.catGlide, true);
+      positionCatGlide(this.els.segPanQuick, this.els.segPanGlide, true);
     });
   }
 }

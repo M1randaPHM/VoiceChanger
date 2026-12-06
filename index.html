@@ -313,6 +313,43 @@
                 <input type="range" id="rng-out-gain" min="0" max="150" step="5" value="100" />
               </div>
             </div>
+
+            <div class="pan-block">
+              <div class="pan-header">
+                <span class="slider-label">Balanço estéreo (VB-Cable L / R)</span>
+                <label class="inline-switch-label">
+                  <span>8D Auto-Pan</span>
+                  <button type="button" class="switch" id="sw-autopan-8d" role="switch" aria-checked="false" aria-label="Ativar Auto-Pan 8D">
+                    <span class="switch-thumb"></span>
+                  </button>
+                </label>
+              </div>
+
+              <div class="pan-controls-row">
+                <div class="segmented" id="seg-pan-quick" role="radiogroup" aria-label="Lado rápido do estéreo">
+                  <div class="segmented-glide" id="seg-pan-glide" aria-hidden="true"></div>
+                  <button type="button" class="segmented-option" role="radio" aria-checked="false" data-pan="-100">Só E</button>
+                  <button type="button" class="segmented-option" role="radio" aria-checked="true" data-pan="0">Centro</button>
+                  <button type="button" class="segmented-option" role="radio" aria-checked="false" data-pan="100">Só D</button>
+                </div>
+
+                <div class="pan-slider-wrap">
+                  <input type="range" id="rng-pan" min="-100" max="100" step="2" value="0" aria-label="Balanço esquerda para direita" />
+                  <span class="slider-val tabular" id="val-pan">Centro</span>
+                </div>
+              </div>
+
+              <div class="pan-meters" aria-hidden="true">
+                <div class="pan-ch-meter">
+                  <span class="slider-label">E</span>
+                  <div class="sat-track"><div class="pan-ch-fill" id="pan-fill-l"></div></div>
+                </div>
+                <div class="pan-ch-meter">
+                  <span class="slider-label">D</span>
+                  <div class="sat-track"><div class="pan-ch-fill" id="pan-fill-r"></div></div>
+                </div>
+              </div>
+            </div>
           </section>
         </div>
       </div>
@@ -450,6 +487,18 @@
                 <div class="sat-fill" id="ov-sat-fill"></div>
               </div>
               <span class="slider-val tabular" id="ov-sat-readout">0%</span>
+            </div>
+
+            <div class="extra-block">
+              <div class="extra-row">
+                <div class="extra-copy">
+                  <span class="extra-title">Modo Anti-AGC (Experimental)</span>
+                  <span class="slider-label">Concentra pressão na faixa de maior sensibilidade do ouvido (1.4 a 3.8 kHz) e trava picos em -0.8 dB para reduzir cortes do AGC e Opus no Discord e Roblox.</span>
+                </div>
+                <button type="button" class="switch switch-danger" id="sw-ov-antiagc" role="switch" aria-checked="false" aria-label="Ativar modo experimental Anti-AGC">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
             </div>
           </section>
         </div>

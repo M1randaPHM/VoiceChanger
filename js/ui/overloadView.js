@@ -75,7 +75,8 @@ export class BragiOverloadView {
       valCeiling: document.getElementById("val-ov-ceiling"),
 
       satFill: document.getElementById("ov-sat-fill"),
-      satReadout: document.getElementById("ov-sat-readout")
+      satReadout: document.getElementById("ov-sat-readout"),
+      swAntiAgc: document.getElementById("sw-ov-antiagc")
     };
 
     this.presetItems = [];
@@ -201,6 +202,8 @@ export class BragiOverloadView {
     e.rngCeiling.value = p.outputCeilingDb;
     e.valCeiling.textContent = `${Number(p.outputCeilingDb).toFixed(1)} dB`;
 
+    setSwitch(e.swAntiAgc, Boolean(c.antiAgc));
+
     document.querySelectorAll('#module-overload input[type="range"]').forEach(syncRangeFill);
   }
 
@@ -276,6 +279,13 @@ export class BragiOverloadView {
     bindRange(e.rngTreble, (v) => { this.getOverloadConfig().params.trebleDb = v; });
     bindRange(e.rngHp, (v) => { this.getOverloadConfig().params.hpFreq = v; });
     bindRange(e.rngCeiling, (v) => { this.getOverloadConfig().params.outputCeilingDb = v; });
+
+    e.swAntiAgc.addEventListener("click", () => {
+      const c = this.getOverloadConfig();
+      c.antiAgc = !c.antiAgc;
+      this.syncFromConfig();
+      commit();
+    });
 
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(() => this.syncFromConfig(true));
