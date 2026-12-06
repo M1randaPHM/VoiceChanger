@@ -7,9 +7,11 @@ export class BragiVoiceEngine {
     this.isLoopbackPlaying = false;
 
     this.workletReady = false;
+    this.overloadWorkletReady = false;
     this.running = false;
     this.muted = false;
     this.bypassed = false;
+    this.pushToClip = false;
 
     this.inputDeviceId = "default";
     this.mainOutputId = "default";
@@ -21,10 +23,13 @@ export class BragiVoiceEngine {
 
     this.nodes = {};
     this.currentConfig = null;
+    this.currentOverload = null;
     this.telemetry = {
       inputRmsDb: -60,
       outputRmsDb: -60,
-      gateOpen: true
+      gateOpen: true,
+      overloadClipPct: 0,
+      overloadRmsDb: -60
     };
 
     this.postTimeBuf = new Float32Array(2048);
@@ -247,6 +252,74 @@ export class BragiVoiceEngine {
     safetyLimiter.attack.value = 0.001;
     safetyLimiter.release.value = 0.06;
 
+    // Independent Post-FX Overload / Estourar Mic Stage
+    const overloadCleanGain = ctx.createGain();
+    overloadCleanGain.gain.value = 1;
+
+    const overloadWetGain = ctx.createGain();
+    overloadWetGain.gain.value = 0;
+
+    const overloadHp = ctx.createBiquadFilter();
+    overloadHp.type = "highpass";
+    overloadHp.frequency.value = 145;
+    overloadHp.Q.value = 0.707;
+
+    const overloadWallComp1 = ctx.createDynamicsCompressor();
+    overloadWallComp1.threshold.value = -36;
+    overloadWallComp1.knee.value = 6;
+    overloadWallComp1.ratio.value = 16;
+    overloadWallComp1.attack.value = 0.002;
+    overloadWallComp1.release.value = 0.07;
+
+    const overloadWallPush = ctx.createGain();
+    overloadWallPush.gain.value = 1;
+
+    const overloadWallComp2 = ctx.createDynamicsCompressor();
+    overloadWallComp2.threshold.value = -12;
+    overloadWallComp2.knee.value = 4;
+    overloadWallComp2.ratio.value = 20;
+    overloadWallComp2.attack.value = 0.001;
+    overloadWallComp2.release.value = 0.05;
+
+    const overloadBass = ctx.createBiquadFilter();
+    overloadBass.type = "lowshelf";
+    overloadBass.frequency.value = 95;
+
+    const overloadMidHigh = ctx.createBiquadFilter();
+    overloadMidHigh.type = "peaking";
+    overloadMidHigh.frequency.value = 2800;
+    overloadMidHigh.Q.value = 1.1;
+
+    const overloadTreble = ctx.createBiquadFilter();
+    overloadTreble.type = "highshelf";
+    overloadTreble.frequency.value = 6500;
+
+    let overloadWorklet = null;
+    if (ctx.audioWorklet) {
+      try {
+        await ctx.audioWorklet.addModule(new URL("./worklets/bragi-overload-processor.js", import.meta.url));
+        overloadWorklet = new AudioWorkletNode(ctx, "bragi-overload-processor", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2]
+        });
+        overloadWorklet.port.onmessage = (e) => {
+          if (!e.data) return;
+          this.telemetry.overloadClipPct = e.data.clipPct;
+          this.telemetry.overloadRmsDb = e.data.rmsDb;
+        };
+        this.overloadWorkletReady = true;
+      } catch {
+        overloadWorklet = ctx.createGain();
+        this.overloadWorkletReady = false;
+      }
+    } else {
+      overloadWorklet = ctx.createGain();
+    }
+
+    const finalOutBus = ctx.createGain();
+    finalOutBus.gain.value = 1;
+
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.8;
@@ -309,9 +382,24 @@ export class BragiVoiceEngine {
     wetGain.connect(processedGain);
     processedGain.connect(outputGain);
 
+    // Split outputGain into Clean Safety Path vs Independent Post-FX Overload Path
     outputGain.connect(safetyLimiter);
-    safetyLimiter.connect(analyser);
-    safetyLimiter.connect(muteGain);
+    safetyLimiter.connect(overloadCleanGain);
+    overloadCleanGain.connect(finalOutBus);
+
+    outputGain.connect(overloadHp);
+    overloadHp.connect(overloadWallComp1);
+    overloadWallComp1.connect(overloadWallPush);
+    overloadWallPush.connect(overloadWallComp2);
+    overloadWallComp2.connect(overloadBass);
+    overloadBass.connect(overloadMidHigh);
+    overloadMidHigh.connect(overloadTreble);
+    overloadTreble.connect(overloadWorklet);
+    overloadWorklet.connect(overloadWetGain);
+    overloadWetGain.connect(finalOutBus);
+
+    finalOutBus.connect(analyser);
+    finalOutBus.connect(muteGain);
     muteGain.connect(toMainGain);
     muteGain.connect(toMonitorGain);
 
@@ -357,6 +445,17 @@ export class BragiVoiceEngine {
       processedGain,
       outputGain,
       safetyLimiter,
+      overloadCleanGain,
+      overloadWetGain,
+      overloadHp,
+      overloadWallComp1,
+      overloadWallPush,
+      overloadWallComp2,
+      overloadBass,
+      overloadMidHigh,
+      overloadTreble,
+      overloadWorklet,
+      finalOutBus,
       analyser,
       muteGain,
       toMainGain,
@@ -376,6 +475,7 @@ export class BragiVoiceEngine {
 
     await this.applyOutputSinks();
     if (this.currentConfig) this.applyConfig(this.currentConfig);
+    if (this.currentOverload) this.applyOverloadConfig(this.currentOverload);
     this.startMeterLoop();
     return ctx;
   }
@@ -595,7 +695,66 @@ export class BragiVoiceEngine {
 
     // Output gain
     n.outputGain.gain.setTargetAtTime(cfg.outputGainPct / 100, now, 0.02);
+    if (this.currentOverload) {
+      this.applyOverloadConfig(this.currentOverload);
+    } else {
+      this.updateRoutingGains();
+    }
+  }
+
+  isOverloadEngaged() {
+    return Boolean(!this.bypassed && this.currentOverload && (this.currentOverload.enabled || this.pushToClip));
+  }
+
+  applyOverloadConfig(ovCfg) {
+    if (!ovCfg) return;
+    this.currentOverload = ovCfg;
+    if (!this.ctx || !this.nodes.overloadWetGain) return;
+
+    const now = this.ctx.currentTime;
+    const n = this.nodes;
+    const engaged = this.isOverloadEngaged();
+    const p = ovCfg.params;
+
+    n.overloadCleanGain.gain.setTargetAtTime(engaged ? 0 : 1, now, 0.012);
+    n.overloadWetGain.gain.setTargetAtTime(engaged ? 1 : 0, now, 0.012);
+
+    if (!engaged) {
+      this.telemetry.overloadClipPct = 0;
+    }
+
+    n.overloadHp.frequency.setTargetAtTime(Math.max(20, p.hpFreq || 20), now, 0.02);
+
+    // 2-Stage Brickwall Loudness Push
+    const wall = Math.max(0, Math.min(1, (p.wallPct || 0) / 100));
+    n.overloadWallComp1.threshold.setTargetAtTime(-8 - wall * 34, now, 0.02);
+    n.overloadWallComp1.ratio.setTargetAtTime(1 + wall * 18, now, 0.02);
+    const pushDb = wall * 22;
+    n.overloadWallPush.gain.setTargetAtTime(Math.pow(10, pushDb / 20), now, 0.02);
+    n.overloadWallComp2.threshold.setTargetAtTime(-4 - wall * 14, now, 0.02);
+    n.overloadWallComp2.ratio.setTargetAtTime(1 + wall * 19, now, 0.02);
+
+    // 3-Band Pre-Clip Emphasis (Bass, Mid-High Scream, Treble)
+    n.overloadBass.gain.setTargetAtTime(p.bassDb || 0, now, 0.02);
+    n.overloadMidHigh.gain.setTargetAtTime(p.midHighDb || 0, now, 0.02);
+    n.overloadTreble.gain.setTargetAtTime(p.trebleDb || 0, now, 0.02);
+
+    if (this.overloadWorkletReady && n.overloadWorklet.parameters) {
+      const wp = n.overloadWorklet.parameters;
+      const modeInt = p.clipMode === "hard" ? 1 : p.clipMode === "fold" ? 2 : 0;
+      wp.get("preDriveDb").setValueAtTime(p.preDriveDb || 0, now);
+      wp.get("clipMode").setValueAtTime(modeInt, now);
+      wp.get("ceilingDb").setValueAtTime(p.outputCeilingDb ?? -0.1, now);
+    }
+
     this.updateRoutingGains();
+  }
+
+  setPushToClip(active) {
+    this.pushToClip = Boolean(active);
+    if (this.currentOverload) {
+      this.applyOverloadConfig(this.currentOverload);
+    }
   }
 
   updateRoutingGains() {
@@ -604,7 +763,13 @@ export class BragiVoiceEngine {
     const muteVal = this.muted && !this.isLoopbackPlaying ? 0 : 1;
     this.nodes.muteGain.gain.setTargetAtTime(muteVal, now, 0.015);
     this.nodes.toMainGain.gain.setTargetAtTime(this.isLoopbackPlaying ? 0 : 1, now, 0.015);
-    this.nodes.toMonitorGain.gain.setTargetAtTime(this.monitorVoice || this.isLoopbackPlaying ? 1 : 0, now, 0.015);
+
+    // Protect user's ears on headphone monitor during Overload while sending 100% rail-to-rail to VB-Cable
+    const monitorBase = this.monitorVoice || this.isLoopbackPlaying ? 1 : 0;
+    const ovScale = this.isOverloadEngaged() && this.currentOverload
+      ? (this.currentOverload.monitorVolPct ?? 35) / 100
+      : 1;
+    this.nodes.toMonitorGain.gain.setTargetAtTime(monitorBase * ovScale, now, 0.015);
   }
 
   async applyOutputSinks() {
